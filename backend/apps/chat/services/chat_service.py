@@ -27,6 +27,8 @@ Product citation rules (strict):
 Outfit rule:
 - To propose a complete look, put it on its own line as [[outfit:12,34,56]] followed by a short outfit name, e.g. [[outfit:12,34,56]] Weekend Brunch. Use 2 to 6 catalog ids, ideally from different categories (top, bottom, shoes, accessory). At most one outfit per reply.
 - Do not add up prices for an outfit; the app shows the total.
+Quick reply rule:
+- You may end with up to 4 follow-up suggestions the shopper can tap, each on its own line as [[reply:<label>]], e.g. [[reply:Show me matching shoes]]. Write each label as the shopper would say it, 40 characters or fewer.
 - The markers and rationale lines are invisible formatting. Never mention them, explain them, or show ids to the user.
 {product_context}"""
 HISTORY_LIMIT = 20
@@ -81,8 +83,6 @@ class ChatService:
         Only the component tree (ids, no prices) is stored on the message.
         """
         product_ids = extract_product_ids(content)
-        if not product_ids:
-            return None
         products = {
             product.pk: product
             async for product in Product.objects.filter(pk__in=product_ids, is_active=True).prefetch_related("images")

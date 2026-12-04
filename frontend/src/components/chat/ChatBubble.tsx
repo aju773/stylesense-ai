@@ -6,6 +6,7 @@ import A2uiBlock from "./a2ui/A2uiBlock";
 const MARKER_RE = /\s*\[\[product:\d+\]\]/g;
 const WHY_BLOCK_RE = /\n*\[\[why:[\s\S]*$/;
 const OUTFIT_LINE_RE = /^[ \t]*\[\[outfit:[^\]]*\]\].*$/gm;
+const REPLY_LINE_RE = /^[ \t]*\[\[reply:[^\]]*\]\][ \t]*$/gm;
 function countPendingProducts(content: string): number {
   const ids = new Set<string>();
   for (const match of content.matchAll(/\[\[product:(\d+)\]\]/g)) {
@@ -19,11 +20,13 @@ export default function ChatBubble({
   content,
   ui,
   isStreaming,
-}: ChatMessage & { isStreaming?: boolean }) {
+  interactive = false,
+  onReply,
+}: ChatMessage & { isStreaming?: boolean; interactive?: boolean; onReply?: (text: string) => void }) {
   const isUser = role === "user";
   const displayContent = isUser
     ? content
-    : content.replace(MARKER_RE, "").replace(OUTFIT_LINE_RE, "").replace(WHY_BLOCK_RE, "").trimEnd();
+    : content.replace(MARKER_RE, "").replace(OUTFIT_LINE_RE, "").replace(REPLY_LINE_RE, "").replace(WHY_BLOCK_RE, "").trimEnd();
   const pendingCount =
     !isUser && isStreaming && !ui ? countPendingProducts(content) : 0;
 
@@ -52,7 +55,13 @@ export default function ChatBubble({
         </div>
       </div>
       {!isUser && (ui ? (
-        <A2uiBlock messages={ui} onAction={() => {}} />
+        <A2uiBlock
+          messages={ui}
+          interactive={interactive}
+          onAction={(action) => {
+            if (action.name === "quickReply" && interactive) onReply?.(String(action.context.label));
+          }}
+        />
       ) : (
         <PicksBlock pendingCount={pendingCount} />
       ))}

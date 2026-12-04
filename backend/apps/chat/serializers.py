@@ -33,9 +33,9 @@ class ChatMessageSerializer(serializers.ModelSerializer):
 
         Messages saved before `ui` existed rebuild their carousel from content markers.
         """
-        products = {product.pk: product for product in obj.products.all()}
-        if not products:
+        if obj.role != "assistant":
             return None
+        products = {product.pk: product for product in obj.products.all()}
         components = obj.ui or select_components(obj.content, products)
         if not components:
             return None

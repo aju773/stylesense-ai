@@ -92,6 +92,8 @@ export default function Chat() {
               key={i}
               {...m}
               isStreaming={isStreaming && i === allMessages.length - 1}
+              interactive={!isStreaming && i === allMessages.length - 1}
+              onReply={(text) => sendMessage(text, activeConversationId ?? undefined)}
             />
           ))}
           {showTyping && <TypingIndicator />}

@@ -1,0 +1,60 @@
+[
+  { "version": "1.0", "createSurface": { "surfaceId": "msg-3", "catalogId": "stylesense/v1" } },
+  {
+    "version": "1.0",
+    "updateComponents": {
+      "surfaceId": "msg-3",
+      "components": [
+        {
+          "id": "root",
+          "component": "QuickReplies",
+          "child": "main",
+          "replies": [
+            {
+              "label": "Show me shoes",
+              "onSelect": { "event": { "name": "quickReply", "context": { "label": "Show me shoes" } } }
+            },
+            {
+              "label": "Under 2000",
+              "onSelect": { "event": { "name": "quickReply", "context": { "label": "Under 2000" } } }
+            }
+          ]
+        },
+        {
+          "id": "main",
+          "component": "ProductCarousel",
+          "products": [
+            {
+              "product": { "@path": "/products/7" },
+              "onSelect": { "event": { "name": "selectProduct", "context": { "productId": 7 } } }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "version": "1.0",
+    "updateDataModel": {
+      "surfaceId": "msg-3",
+      "path": "/",
+      "value": {
+        "products": {
+          "7": {
+            "id": 7,
+            "name": "Linen Shirt",
+            "slug": "linen-shirt",
+            "brand": "Acme",
+            "price": "1499.00",
+            "discount_price": null,
+            "image_url": null,
+            "stock": 3,
+            "sizes": [],
+            "colors": [],
+            "reason": "Breathable for summer"
+          }
+        }
+      }
+    }
+  }
+]
