@@ -1,25 +1,25 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router";
 import A2uiBlock from "./A2uiBlock";
 import productCarousel from "./fixtures/productCarousel.json";
 
+vi.mock("../../../context/AuthContext", () => ({ useAuth: () => ({ isAuthenticated: false }) }));
+
 afterEach(cleanup);
 
-test("renders a server-built ProductCarousel and reports product clicks", async () => {
-  const onAction = vi.fn();
-  render(<A2uiBlock messages={productCarousel} onAction={onAction} />);
+test("renders a server-built ProductCarousel as product cards", async () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <A2uiBlock messages={productCarousel} onAction={vi.fn()} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
 
-  expect(await screen.findByText("Linen Shirt")).toBeTruthy();
-  expect(screen.getByText("Breathable for summer")).toBeTruthy();
-  expect(screen.getByText("Basic Tee")).toBeTruthy();
-  expect(document.querySelector("[data-a2ui='product-carousel']")).not.toBeNull();
-
-  fireEvent.click(screen.getByRole("button", { name: /Basic Tee/ }));
-
-  await vi.waitFor(() => expect(onAction).toHaveBeenCalledTimes(1));
-  expect(onAction.mock.calls[0][0]).toMatchObject({
-    name: "selectProduct",
-    surfaceId: "msg-1",
-    context: { productId: 8 },
-  });
+  expect(await screen.findByText("2 picks for you")).toBeTruthy();
+  expect(screen.getAllByText("Linen Shirt").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Breathable for summer").length).toBeGreaterThan(0);
+  expect(screen.getAllByRole("link", { name: /Basic Tee/ }).length).toBeGreaterThan(0);
 });

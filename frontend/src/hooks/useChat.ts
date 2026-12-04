@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import type { ChatProductCard } from "../api/chat";
 
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
-  products?: ChatProductCard[];
+  ui?: unknown[] | null;
 }
 
 const WS_URL = `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${
@@ -65,12 +64,12 @@ export function useChat() {
               return next;
             });
             break;
-          case "products":
+          case "ui":
             setMessages((prev) => {
               const next = [...prev];
               next[next.length - 1] = {
                 ...next[next.length - 1],
-                products: data.products,
+                ui: data.messages,
               };
               return next;
             });

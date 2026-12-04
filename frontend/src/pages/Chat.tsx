@@ -45,7 +45,7 @@ export default function Chat() {
     .map((m) => ({
       role: m.role as "user" | "assistant",
       content: m.content,
-      products: m.products,
+      ui: m.ui,
     }));
 
   const lastLive = messages[messages.length - 1];

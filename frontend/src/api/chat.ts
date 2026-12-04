@@ -28,7 +28,7 @@ export interface ChatMessageRecord {
   content: string;
   ai_provider_used: string | null;
   created_at: string;
-  products: ChatProductCard[];
+  ui: unknown[] | null;
 }
 
 export async function fetchConversations(): Promise<Conversation[]> {

@@ -1,6 +1,7 @@
 import ReactMarkdown from "react-markdown";
 import type { ChatMessage } from "../../hooks/useChat";
 import PicksBlock from "./PicksBlock";
+import A2uiBlock from "./a2ui/A2uiBlock";
 
 const MARKER_RE = /\s*\[\[product:\d+\]\]/g;
 const WHY_BLOCK_RE = /\n*\[\[why:[\s\S]*$/;
@@ -15,7 +16,7 @@ function countPendingProducts(content: string): number {
 export default function ChatBubble({
   role,
   content,
-  products,
+  ui,
   isStreaming,
 }: ChatMessage & { isStreaming?: boolean }) {
   const isUser = role === "user";
@@ -23,7 +24,7 @@ export default function ChatBubble({
     ? content
     : content.replace(MARKER_RE, "").replace(WHY_BLOCK_RE, "").trimEnd();
   const pendingCount =
-    !isUser && isStreaming && !products ? countPendingProducts(content) : 0;
+    !isUser && isStreaming && !ui ? countPendingProducts(content) : 0;
 
   return (
     <div>
@@ -49,9 +50,11 @@ export default function ChatBubble({
           )}
         </div>
       </div>
-      {!isUser && (
-        <PicksBlock products={products} pendingCount={pendingCount} />
-      )}
+      {!isUser && (ui ? (
+        <A2uiBlock messages={ui} onAction={() => {}} />
+      ) : (
+        <PicksBlock pendingCount={pendingCount} />
+      ))}
     </div>
   );
 }
