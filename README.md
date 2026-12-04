@@ -21,7 +21,7 @@ request. Click it for the full-quality MP4.
   relevant items even when those words appear in no description.
 - Streaming chat over WebSockets.
 - Provider fallback: Gemini first, Groq when Gemini has a transient failure.
-- Catalogue browsing with faceted filters, cursor pagination, and product pages.
+- Catalogue browsing with faceted filters, page-number pagination with infinite scroll, and product pages.
 - Cookie-based JWT auth with refresh-token rotation and blacklist on logout.
 
 ## Architecture
@@ -95,13 +95,13 @@ the same single-origin setup as production.
 ## Deployment
 
 Pushing to `main` deploys. Render builds the [`Dockerfile`](Dockerfile) per
-[`render.yaml`](render.yaml), runs migrations and catalogue seeding before the
-switch, and only routes traffic once `/healthz` answers, so a container that
-fails to boot leaves the previous version serving.
+[`render.yaml`](render.yaml) and only routes traffic once `/healthz` answers,
+so a container that fails to boot leaves the previous version serving.
 
-Embeddings are seeded by hand from a local machine pointed at the production
-database. They call the Gemini API, and a rate limit there shouldn't fail an
-unrelated deploy.
+Render's free tier does not allow a pre-deploy command, so migrations,
+catalogue seeding and embeddings are run by hand from a local machine pointed
+at the production database. Embeddings call the Gemini API, and a rate limit
+there shouldn't fail an unrelated deploy.
 
 [CI](.github/workflows/ci.yml) runs lint, typecheck, the frontend build,
 Django's `--deploy` checks, a missing-migration check, and a Docker build on
