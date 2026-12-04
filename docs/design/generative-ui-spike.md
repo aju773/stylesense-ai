@@ -40,3 +40,4 @@ Decision: plain dicts + `jsonschema`. `a2ui-core` (PyPI 0.8.0) is a full Python 
 - `ProductCarousel` is a spike-level card. Ticket 03 should swap in `ProductCard` (or merge with `PicksBlock`) and ticket 05 adds the shared product actions.
 - `@a2ui/react` exports also include `v0_8` and `v0_9`. Import from the package root and `@a2ui/web_core/v1_0` only.
 - Not checked: `vite build` bundle size, and a real browser run. Vitest runs the same Vite 8 transform, and `tsc -b` passes.
+- `@a2ui/markdown-it` is not installed: none of our catalog components render markdown (the reply text renders through `react-markdown` in `ChatBubble`).

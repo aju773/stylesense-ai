@@ -61,7 +61,23 @@ test("renders a server-built ComparisonTable with the best pick, DB cells and ve
   expect(within(table).getByText("Stride")).toBeTruthy();
   expect(within(table).getByText("M, L")).toBeTruthy();
   expect(within(table).getByText("White")).toBeTruthy();
-  expect(within(table).getByText("Out of stock")).toBeTruthy();
+  expect(within(table).getAllByText("Out of stock").length).toBeGreaterThan(0);
+});
+
+test("gives every ComparisonTable product a heart, a product link and add to bag", async () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <A2uiBlock messages={comparisonTable} onAction={vi.fn()} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  const table = await screen.findByRole("table");
+  expect(within(table).getByRole("link", { name: "View Linen Shirt" })).toBeTruthy();
+  expect(within(table).getByRole("link", { name: "View Suede Loafer" })).toBeTruthy();
+  expect(within(table).getAllByRole("button", { name: /save|wishlist/i })).toHaveLength(2);
+  expect(within(table).getByRole("button", { name: "Add to Bag" })).toBeTruthy();
 });
 
 test("strips the compare marker line from the visible reply", () => {

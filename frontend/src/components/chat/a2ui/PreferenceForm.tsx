@@ -3,7 +3,7 @@ import { z } from "zod";
 import { createComponentImplementation } from "@a2ui/react";
 import { InteractiveContext } from "./A2uiBlock";
 import { useMe, useUpdateMe } from "../../../hooks/useMe";
-import { GENDER_CHOICES, SIZE_CHOICES } from "../../../pages/Profile";
+import { GENDER_CHOICES, SIZE_CHOICES } from "../../../lib/preferences";
 
 export const PreferenceFormApi = { name: "PreferenceForm", schema: z.object({}) };
 

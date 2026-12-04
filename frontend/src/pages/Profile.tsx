@@ -3,10 +3,9 @@ import { Link } from "react-router";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useMe, useUpdateMe } from "../hooks/useMe";
 import type { User } from "../api/auth";
+import { GENDER_CHOICES, SIZE_CHOICES } from "../lib/preferences";
 
 const VIBE_CHOICES = ["Minimalist", "Tailored", "Bohemian", "Streetwear", "Monochrome"] as const;
-export const SIZE_CHOICES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
-export const GENDER_CHOICES = ["Women", "Men", "Unisex"] as const;
 
 interface Budget {
   min?: number;

@@ -16,11 +16,13 @@ export interface Choice {
   color: string | null;
 }
 
+function preferredSize(product: CardProduct, picked: Choice, profileSize?: string | null) {
+  return picked.size ?? (profileSize && product.sizes.includes(profileSize) ? profileSize : null);
+}
+
 export function resolveChoice(product: CardProduct, picked: Choice, profileSize?: string | null) {
   const size =
-    picked.size ??
-    (profileSize && product.sizes.includes(profileSize) ? profileSize : null) ??
-    (product.sizes.length > 1 ? null : product.sizes[0] ?? "");
+    preferredSize(product, picked, profileSize) ?? (product.sizes.length > 1 ? null : product.sizes[0] ?? "");
   const color = picked.color ?? (product.colors.length > 1 ? null : product.colors[0] ?? "");
   return size !== null && color !== null ? { size, color } : null;
 }
@@ -52,8 +54,8 @@ export default function AddToBag({
 
   const needsSize = product.sizes.length > 1;
   const needsColor = product.colors.length > 1;
-  const size =
-    picked.size ?? (profileSize && product.sizes.includes(profileSize) ? profileSize : null);
+  const size = preferredSize(product, picked, profileSize);
+  const resolved = resolveChoice(product, picked, profileSize);
 
   if (product.stock === 0) {
     return (
@@ -64,8 +66,8 @@ export default function AddToBag({
   }
 
   function handleAdd() {
-    const chosenSize = size ?? product.sizes[0] ?? "";
-    const chosenColor = color ?? product.colors[0] ?? "";
+    if (!resolved) return;
+    const { size: chosenSize, color: chosenColor } = resolved;
     setError(null);
     addToCart.mutate(
       {
@@ -149,8 +151,6 @@ export default function AddToBag({
     );
   }
 
-  const ready = (!needsSize || size) && (!needsColor || color);
-
   return (
     <div className="border border-[#E5E5E5] bg-[#F9F7F4] p-2.5">
       <div className="mb-2 flex items-center justify-between">
@@ -206,7 +206,7 @@ export default function AddToBag({
       )}
       <button
         type="button"
-        disabled={!ready || addToCart.isPending}
+        disabled={!resolved || addToCart.isPending}
         onClick={handleAdd}
         className="w-full bg-[#1A1A1A] px-3 py-1.5 text-[11px] uppercase tracking-[0.12em] text-white disabled:opacity-30"
       >

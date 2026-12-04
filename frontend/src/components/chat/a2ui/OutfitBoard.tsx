@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { z } from "zod";
 import { createComponentImplementation } from "@a2ui/react";
 import { CommonSchemas } from "@a2ui/web_core/v1_0";
-import type { ChatProductCard } from "../../../api/chat";
+import { loadedProducts, productItemsSchema } from "./productItems";
 import { formatPrice } from "../../../lib/product";
 import { useAddToCart } from "../../../hooks/useCart";
 import { useMe } from "../../../hooks/useMe";
@@ -15,20 +15,13 @@ export const OutfitBoardApi = {
   name: "OutfitBoard",
   schema: z.object({
     name: z.string(),
-    items: z.array(
-      z.object({
-        product: CommonSchemas.DynamicValue,
-        onSelect: CommonSchemas.Action,
-      }),
-    ),
+    items: productItemsSchema,
     total: CommonSchemas.DynamicValue,
   }),
 };
 
 export const OutfitBoard = createComponentImplementation(OutfitBoardApi, ({ props }) => {
-  const items = props.items
-    .map((item) => item.product as ChatProductCard | undefined)
-    .filter((product): product is ChatProductCard => !!product);
+  const items = loadedProducts(props.items);
   const [choices, setChoices] = useState<Record<number, Choice>>({});
   const [failures, setFailures] = useState<{ name: string; reason: string }[]>([]);
   const [summary, setSummary] = useState<string | null>(null);

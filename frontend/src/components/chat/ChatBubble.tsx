@@ -9,6 +9,7 @@ const OUTFIT_LINE_RE = /^[ \t]*\[\[outfit:[^\]]*\]\].*$/gm;
 const REPLY_LINE_RE = /^[ \t]*\[\[reply:[^\]]*\]\][ \t]*$/gm;
 const COMPARE_LINE_RE = /^[ \t]*\[\[compare:[^\]]*\]\][ \t]*$/gm;
 const ASK_LINE_RE = /^[ \t]*\[\[ask:[^\]]*\]\][ \t]*$/gm;
+const STRIP_PATTERNS = [MARKER_RE, OUTFIT_LINE_RE, COMPARE_LINE_RE, REPLY_LINE_RE, ASK_LINE_RE, WHY_BLOCK_RE];
 function countPendingProducts(content: string): number {
   const ids = new Set<string>();
   for (const match of content.matchAll(/\[\[product:(\d+)\]\]/g)) {
@@ -28,7 +29,7 @@ export default function ChatBubble({
   const isUser = role === "user";
   const displayContent = isUser
     ? content
-    : content.replace(MARKER_RE, "").replace(OUTFIT_LINE_RE, "").replace(COMPARE_LINE_RE, "").replace(REPLY_LINE_RE, "").replace(ASK_LINE_RE, "").replace(WHY_BLOCK_RE, "").trimEnd();
+    : STRIP_PATTERNS.reduce((text, pattern) => text.replace(pattern, ""), content).trimEnd();
   const pendingCount =
     !isUser && isStreaming && !ui ? countPendingProducts(content) : 0;
 
@@ -61,7 +62,7 @@ export default function ChatBubble({
           messages={ui}
           interactive={interactive}
           onAction={(action) => {
-            if (action.name === "quickReply" && interactive) onReply?.(String(action.context.label));
+            if (action.name === "quickReply") onReply?.(String(action.context.label));
           }}
         />
       ) : (

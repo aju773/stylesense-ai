@@ -1,19 +1,15 @@
 import { z } from "zod";
 import { Link } from "react-router";
 import { createComponentImplementation } from "@a2ui/react";
-import { CommonSchemas } from "@a2ui/web_core/v1_0";
+import { loadedProducts, productItemsSchema } from "./productItems";
 import type { ChatProductCard } from "../../../api/chat";
 import { formatPrice } from "../../../lib/product";
+import ProductActions from "./ProductActions";
 
 export const ComparisonTableApi = {
   name: "ComparisonTable",
   schema: z.object({
-    products: z.array(
-      z.object({
-        product: CommonSchemas.DynamicValue,
-        onSelect: CommonSchemas.Action,
-      }),
-    ),
+    products: productItemsSchema,
   }),
 };
 
@@ -27,9 +23,7 @@ const ROWS: [string, (p: ChatProductCard) => string][] = [
 ];
 
 export const ComparisonTable = createComponentImplementation(ComparisonTableApi, ({ props }) => {
-  const products = props.products
-    .map((item) => item.product as ChatProductCard | undefined)
-    .filter((product): product is ChatProductCard => !!product);
+  const products = loadedProducts(props.products);
   return (
     <div className="ml-11 mt-4 overflow-x-auto">
       <table className="w-full border-collapse text-left text-sm">
@@ -61,6 +55,16 @@ export const ComparisonTable = createComponentImplementation(ComparisonTableApi,
               ))}
             </tr>
           ))}
+          <tr>
+            <th scope="row" className="p-2">
+              <span className="sr-only">Actions</span>
+            </th>
+            {products.map((p) => (
+              <td key={p.id} className="p-2 align-top">
+                <ProductActions product={p} />
+              </td>
+            ))}
+          </tr>
         </tbody>
       </table>
     </div>
