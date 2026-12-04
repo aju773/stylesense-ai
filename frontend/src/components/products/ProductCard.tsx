@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import type { WishlistSource } from "../../api/wishlist";
 import { formatPrice } from "../../lib/product";
-import AddToBag from "../cart/AddToBag";
+import AddToBag, { type Choice } from "../cart/AddToBag";
 import ProductPhoto from "../common/ProductPhoto";
 import SaveButton from "../wishlist/SaveButton";
 
@@ -25,6 +25,8 @@ interface ProductCardProps {
   showAddToBag?: boolean;
   layout?: "grid" | "row";
   saveSource?: WishlistSource;
+  choice?: Choice;
+  onChoice?: (choice: Choice) => void;
 }
 
 function Price({ product }: { product: CardProduct }) {
@@ -64,9 +66,11 @@ function RowLayout({
   reason,
   showAddToBag,
   saveSource,
+  choice,
+  onChoice,
 }: { product: CardProduct } & Pick<
   ProductCardProps,
-  "reason" | "showAddToBag" | "saveSource"
+  "reason" | "showAddToBag" | "saveSource" | "choice" | "onChoice"
 >) {
   const outOfStock = product.stock === 0;
   return (
@@ -104,7 +108,7 @@ function RowLayout({
           <Price product={product} />
           {showAddToBag && (
             <div className="w-[150px]">
-              <AddToBag product={product} />
+              <AddToBag product={product} choice={choice} onChoice={onChoice} />
             </div>
           )}
         </div>
@@ -169,6 +173,8 @@ export default function ProductCard({
   showAddToBag = false,
   layout = "grid",
   saveSource,
+  choice,
+  onChoice,
 }: ProductCardProps) {
   const normalized: CardProduct = { ...product, image_url: product.image_url ?? null };
   return layout === "row" ? (
@@ -177,6 +183,8 @@ export default function ProductCard({
       reason={reason}
       showAddToBag={showAddToBag}
       saveSource={saveSource}
+      choice={choice}
+      onChoice={onChoice}
     />
   ) : (
     <GridLayout
