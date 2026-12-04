@@ -4,8 +4,8 @@ from apps.chat.models import ChatMessage, Conversation
 from apps.chat.services.context_builder import ContextBuilder
 from apps.chat.services.factory import get_ai_orchestrator
 from apps.chat.services.product_markers import extract_product_ids, extract_reasons
+from apps.chat.services.ui_builder import build_messages, select_components
 from apps.products.models import Product
-from apps.products.serializers import ProductCardSerializer
 
 logger = logging.getLogger(__name__)
 
@@ -70,32 +70,29 @@ class ChatService:
         self.context_builder = ContextBuilder()
         self.orchestrator = get_ai_orchestrator()
 
-    async def _attach_cited_products(self, ai_message, content) -> list[dict]:
-        """Link the products the AI cited to the saved message.
+    async def _attach_ui(self, ai_message, content) -> list[dict] | None:
+        """Link cited products to the saved message and build its A2UI messages.
 
         Ids come from a prompt-level contract the model can break, so they are
         validated against the database here — unknown ids are dropped silently.
-        Returns the serialized cards, ordered by first mention in the reply.
+        Only the component tree (ids, no prices) is stored on the message.
         """
         product_ids = extract_product_ids(content)
         if not product_ids:
-            return []
-        products = []
-        async for product in Product.objects.filter(
-            pk__in=product_ids,
-            is_active=True,
-        ).prefetch_related("images"):
-            products.append(product)
-        if not products:
-            return []
-        position = {pk: index for index, pk in enumerate(product_ids)}
-        products.sort(key=lambda product: position[product.pk])
-        await ai_message.products.aset(products)
-        reasons = extract_reasons(content)
-        cards = ProductCardSerializer(products, many=True).data
-        for card in cards:
-            card["reason"] = reasons.get(card["id"])
-        return cards
+            return None
+        products = {
+            product.pk: product
+            async for product in Product.objects.filter(pk__in=product_ids, is_active=True).prefetch_related("images")
+        }
+        await ai_message.products.aset(products.values())
+        components = select_components(content, products)
+        if not components:
+            return None
+        messages = build_messages(f"msg-{ai_message.pk}", components, products, extract_reasons(content))
+        if messages:
+            ai_message.ui = components
+            await ai_message.asave(update_fields=["ui"])
+        return messages
 
     async def send_message(self, user, conversation_id, message_text):
         """Process a user message and return the AI response.
@@ -138,7 +135,7 @@ class ChatService:
             role="assistant",
             content=ai_response,
         )
-        await self._attach_cited_products(ai_message, ai_response)
+        await self._attach_ui(ai_message, ai_response)
         if not conversation.title:
             conversation.title = message_text[:50]
             await conversation.asave(update_fields=["title"])
@@ -189,9 +186,9 @@ class ChatService:
             role="assistant",
             content=ai_content,
         )
-        products = await self._attach_cited_products(ai_message, ai_content)
-        if products:
-            yield {"event": "products", "products": products}
+        ui = await self._attach_ui(ai_message, ai_content)
+        if ui:
+            yield {"event": "ui", "messages": ui}
         if not conversation.title:
             conversation.title = message_text[:50]
             await conversation.asave(update_fields=["title"])

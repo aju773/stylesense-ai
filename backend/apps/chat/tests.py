@@ -5,13 +5,18 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import jsonschema
-from asgiref.sync import sync_to_async
+from asgiref.sync import async_to_sync, sync_to_async
 from channels.testing import WebsocketCommunicator
 from django.test import SimpleTestCase, TestCase
 
+from rest_framework.test import APIClient
+
 from apps.chat.consumers import ChatConsumer
+from apps.chat.models import ChatMessage, Conversation
+from apps.chat.services.chat_service import ChatService
+from apps.users.models import User
 from apps.chat.services.context_builder import ContextBuilder
-from apps.chat.services.ui_builder import CATALOG_ID, build_product_carousel, validate_messages
+from apps.chat.services.ui_builder import CATALOG_ID, build_messages, select_components, validate_messages
 from apps.products.models import Category, Product
 
 QUERY = [1.0] + [0.0] * 767
@@ -89,9 +94,14 @@ class ProductCarouselBuilderTests(TestCase):
         self.tee = Product.objects.create(
             name="Basic Tee", price=Decimal("499.00"), brand="Acme", gender="Men", stock=0, category=category
         )
+        self.products = {self.shirt.pk: self.shirt, self.tee.pk: self.tee}
 
-    def test_carousel_messages_validate_and_keep_prices_out_of_the_tree(self):
-        messages = build_product_carousel("msg-1", [self.shirt, self.tee], {self.shirt.pk: "Breathable for summer"})
+    def build(self, content):
+        components = select_components(content, self.products)
+        return build_messages("msg-1", components, self.products, {self.shirt.pk: "Breathable for summer"})
+
+    def test_cited_products_become_a_carousel_that_validates_without_prices_in_the_tree(self):
+        messages = self.build(f"Try the shirt [[product:{self.shirt.pk}]] or tee [[product:{self.tee.pk}]].")
 
         validate_messages(messages)
         self.assertEqual(json.loads(json.dumps(messages)), messages)
@@ -99,8 +109,7 @@ class ProductCarouselBuilderTests(TestCase):
                          ["createSurface", "updateComponents", "updateDataModel"])
         self.assertEqual(messages[0]["createSurface"], {"surfaceId": "msg-1", "catalogId": CATALOG_ID})
 
-        tree = json.dumps(messages[1])
-        self.assertNotIn("1499", tree)
+        self.assertNotIn("1499", json.dumps(messages[1]))
         root = messages[1]["updateComponents"]["components"][0]
         self.assertEqual(root["component"], "ProductCarousel")
         self.assertEqual(root["products"][0]["product"], {"@path": f"/products/{self.shirt.pk}"})
@@ -111,8 +120,20 @@ class ProductCarouselBuilderTests(TestCase):
         self.assertEqual(data[str(self.shirt.pk)]["reason"], "Breathable for summer")
         self.assertIsNone(data[str(self.tee.pk)]["reason"])
 
+    def test_unknown_ids_are_dropped_and_no_valid_ids_means_no_ui(self):
+        components = select_components(f"[[product:999]] [[product:{self.tee.pk}]]", self.products)
+        self.assertEqual([p["product"]["@path"] for p in components[0]["products"]], [f"/products/{self.tee.pk}"])
+
+        self.assertIsNone(select_components("[[product:999]] plain text", self.products))
+
+    def test_broken_spec_is_dropped_with_a_warning(self):
+        components = [{"id": "root", "component": "Card", "products": []}]
+
+        with self.assertLogs("apps.chat.services.ui_builder", "WARNING"):
+            self.assertIsNone(build_messages("msg-1", components, self.products, {}))
+
     def test_validator_rejects_components_outside_the_catalog(self):
-        messages = build_product_carousel("msg-1", [self.shirt], {})
+        messages = self.build(f"[[product:{self.shirt.pk}]]")
         messages[1]["updateComponents"]["components"][0]["component"] = "Card"
 
         with self.assertRaises(jsonschema.ValidationError):
@@ -136,3 +157,87 @@ class ChatConsumerUiEventTests(SimpleTestCase):
         await communicator.disconnect()
 
         self.assertEqual(event, ui_event)
+
+
+class GenerativeUiPipelineTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(email="a@example.com", password="x")
+        category = Category.objects.create(name="Tops", slug="tops")
+        self.shirt = Product.objects.create(
+            name="Linen Shirt", price=Decimal("1499.00"), brand="Acme", gender="Men", stock=3, category=category
+        )
+        self.reply = f"Try the Linen Shirt [[product:{self.shirt.pk}]] or [[product:999]].\n[[why:{self.shirt.pk}]] Cool fabric"
+        patcher = patch("apps.chat.services.chat_service.get_ai_orchestrator")
+        orchestrator = patcher.start().return_value
+        self.addCleanup(patcher.stop)
+
+        async def stream(messages):
+            for token in (self.reply[:10], self.reply[10:]):
+                yield token
+
+        orchestrator.generate_completion_stream = stream
+        orchestrator.generate_completion = AsyncMock(side_effect=lambda messages: self.reply)
+        context = patch("apps.chat.services.chat_service.ContextBuilder")
+        context.start().return_value.build_product_context = AsyncMock(return_value="")
+        self.addCleanup(context.stop)
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+
+    async def stream_events(self):
+        return [e async for e in ChatService().send_message_stream(self.user, None, "shirts?")]
+
+    def history(self, conversation_id):
+        return self.client.get(f"/api/chat/conversations/{conversation_id}/messages/").json()
+
+    def carousel_data(self, ui):
+        return ui[2]["updateDataModel"]["value"]["products"][str(self.shirt.pk)]
+
+    def test_stream_sends_one_ui_event_before_stream_end_and_stores_ids_only(self):
+        events = async_to_sync(self.stream_events)()
+
+        names = [e["event"] for e in events]
+        self.assertNotIn("products", names)
+        self.assertEqual(names[-2:], ["ui", "stream_end"])
+        ui = events[-2]["messages"]
+        validate_messages(ui)
+        self.assertEqual(self.carousel_data(ui)["reason"], "Cool fabric")
+
+        message = ChatMessage.objects.get(role="assistant")
+        self.assertEqual(ui[0]["createSurface"]["surfaceId"], f"msg-{message.pk}")
+        self.assertEqual(message.ui, ui[1]["updateComponents"]["components"])
+        self.assertNotIn("1499", json.dumps(message.ui))
+        self.assertEqual(list(message.products.all()), [self.shirt])
+
+    def test_reply_without_products_sends_no_ui_event(self):
+        self.reply = "Just wear what you love."
+
+        names = [e["event"] for e in async_to_sync(self.stream_events)()]
+
+        self.assertNotIn("ui", names)
+
+    def test_non_streaming_send_returns_the_same_ui(self):
+        body = self.client.post("/api/chat/messages/", {"message": "shirts?"}, format="json").json()
+
+        ui = body["message"]["ui"]
+        validate_messages(ui)
+        self.assertEqual(self.carousel_data(ui)["price"], "1499.00")
+
+    def test_history_rebuilds_product_data_with_current_prices(self):
+        events = async_to_sync(self.stream_events)()
+        Product.objects.filter(pk=self.shirt.pk).update(price=Decimal("999.00"))
+
+        assistant = self.history(events[0]["conversation_id"])[1]
+
+        self.assertEqual(self.carousel_data(assistant["ui"])["price"], "999.00")
+        self.assertEqual(self.carousel_data(assistant["ui"])["reason"], "Cool fabric")
+
+    def test_old_message_with_products_and_no_ui_gets_a_carousel_at_read_time(self):
+        conversation = Conversation.objects.create(user=self.user)
+        old = ChatMessage.objects.create(conversation=conversation, role="assistant", content=self.reply)
+        old.products.set([self.shirt])
+
+        ui = self.history(conversation.pk)[0]["ui"]
+
+        validate_messages(ui)
+        self.assertEqual(ui[1]["updateComponents"]["components"][0]["component"], "ProductCarousel")
+        self.assertEqual(self.carousel_data(ui)["price"], "1499.00")

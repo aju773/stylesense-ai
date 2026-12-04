@@ -37,6 +37,7 @@ class ChatMessage(models.Model):
         related_name="chat_messages",
         help_text="Catalog products this message cites via [[product:id]] markers.",
     )
+    ui = models.JSONField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
