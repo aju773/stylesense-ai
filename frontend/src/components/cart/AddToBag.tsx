@@ -11,10 +11,36 @@ export function addErrorMessage(error: unknown): string {
   return detail ?? "Couldn't add to bag. Please try again.";
 }
 
-export default function AddToBag({ product }: { product: CardProduct }) {
+export interface Choice {
+  size: string | null;
+  color: string | null;
+}
+
+export function resolveChoice(product: CardProduct, picked: Choice, profileSize?: string | null) {
+  const size =
+    picked.size ??
+    (profileSize && product.sizes.includes(profileSize) ? profileSize : null) ??
+    (product.sizes.length > 1 ? null : product.sizes[0] ?? "");
+  const color = picked.color ?? (product.colors.length > 1 ? null : product.colors[0] ?? "");
+  return size !== null && color !== null ? { size, color } : null;
+}
+
+export default function AddToBag({
+  product,
+  choice,
+  onChoice,
+}: {
+  product: CardProduct;
+  choice?: Choice;
+  onChoice?: (choice: Choice) => void;
+}) {
   const [open, setOpen] = useState(false);
-  const [pickedSize, setSize] = useState<string | null>(null);
-  const [color, setColor] = useState<string | null>(null);
+  const [ownChoice, setOwnChoice] = useState<Choice>({ size: null, color: null });
+  const picked = choice ?? ownChoice;
+  const setPicked = onChoice ?? setOwnChoice;
+  const color = picked.color;
+  const setSize = (size: string) => setPicked({ ...picked, size });
+  const setColor = (c: string) => setPicked({ ...picked, color: c });
   const [line, setLine] = useState<CartItem | null>(null);
   const [toast, setToast] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +53,7 @@ export default function AddToBag({ product }: { product: CardProduct }) {
   const needsSize = product.sizes.length > 1;
   const needsColor = product.colors.length > 1;
   const size =
-    pickedSize ?? (profileSize && product.sizes.includes(profileSize) ? profileSize : null);
+    picked.size ?? (profileSize && product.sizes.includes(profileSize) ? profileSize : null);
 
   if (product.stock === 0) {
     return (
