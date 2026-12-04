@@ -17,6 +17,7 @@ dependencies = [
     "djangorestframework-simplejwt>=5.5.1",
     "google-genai>=2.16.0",
     "groq>=1.6.0",
+    "jsonschema>=4.26.0",
     "pgvector>=0.5.0",
     "psycopg>=3.3.4",
     "redis<5",
