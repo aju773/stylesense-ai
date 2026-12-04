@@ -1,9 +1,12 @@
 import asyncio
+import logging
 import time
 
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
 from apps.chat.services.chat_service import ChatService
+
+logger = logging.getLogger(__name__)
 
 RATE_LIMIT_MAX = 5
 RATE_LIMIT_WINDOW_SECONDS = 60
@@ -54,8 +57,11 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
                 message_text=message_text,
             ):
                 await self._send_json_safe(event)
-        except Exception as e:
-            await self._send_json_safe({"event": "error", "message": str(e)})
+        except Exception:
+            logger.exception("Chat stream failed")
+            await self._send_json_safe(
+                {"event": "error", "message": "Something went wrong generating a response. Please try again."}
+            )
         finally:
             self.is_streaming = False
 
