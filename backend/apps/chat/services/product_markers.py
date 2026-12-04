@@ -11,7 +11,8 @@ import re
 MARKER_RE = re.compile(r"\[\[product:(\d+)\]\]")
 WHY_RE = re.compile(r"^\[\[why:(\d+)\]\][ \t]*(.+)$", re.MULTILINE)
 OUTFIT_RE = re.compile(r"^[ \t]*\[\[outfit:([\d,\s]+)\]\][ \t]*(.*)$", re.MULTILINE)
-ID_LIST_RE = re.compile(r"\[\[(?:product|outfit):([\d,\s]+)\]\]")
+COMPARE_RE = re.compile(r"^[ \t]*\[\[compare:([\d,\s]+)\]\][ \t]*$", re.MULTILINE)
+ID_LIST_RE = re.compile(r"\[\[(?:product|outfit|compare):([\d,\s]+)\]\]")
 WHY_MAX_LENGTH = 200
 
 
@@ -55,4 +56,4 @@ def extract_reasons(text: str) -> dict[int, str]:
 
 def strip_markers(text: str) -> str:
     """Remove markers from text (for titles, previews, plain-text contexts)."""
-    return OUTFIT_RE.sub("", MARKER_RE.sub("", text or ""))
+    return COMPARE_RE.sub("", OUTFIT_RE.sub("", MARKER_RE.sub("", text or "")))

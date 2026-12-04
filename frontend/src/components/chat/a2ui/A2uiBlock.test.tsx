@@ -1,10 +1,11 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import A2uiBlock from "./A2uiBlock";
 import productCarousel from "./fixtures/productCarousel.json";
 import outfitBoard from "./fixtures/outfitBoard.json";
+import comparisonTable from "./fixtures/comparisonTable.json";
 import ChatBubble from "../ChatBubble";
 
 vi.mock("../../../context/AuthContext", () => ({ useAuth: () => ({ isAuthenticated: false }) }));
@@ -39,6 +40,35 @@ test("renders a server-built OutfitBoard with its name, items and server total",
   expect(screen.getAllByText("Linen Shirt").length).toBeGreaterThan(0);
   expect(screen.getAllByText("Suede Loafer").length).toBeGreaterThan(0);
   expect(screen.getByText("₹3,998")).toBeTruthy();
+});
+
+test("renders a server-built ComparisonTable with the best pick, DB cells and verdicts", async () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <A2uiBlock messages={comparisonTable} onAction={vi.fn()} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  const table = await screen.findByRole("table");
+  const headers = within(table).getAllByRole("columnheader");
+  expect(headers[1].textContent).toMatch(/Best pick/);
+  expect(headers[1].textContent).toMatch(/Linen Shirt/);
+  expect(headers[2].textContent).not.toMatch(/Best pick/);
+  expect(within(table).getByText("Lighter for summer")).toBeTruthy();
+  expect(within(table).getByText("Dressier but pricier")).toBeTruthy();
+  expect(within(table).getByText("Stride")).toBeTruthy();
+  expect(within(table).getByText("M, L")).toBeTruthy();
+  expect(within(table).getByText("White")).toBeTruthy();
+  expect(within(table).getByText("Out of stock")).toBeTruthy();
+});
+
+test("strips the compare marker line from the visible reply", () => {
+  render(<ChatBubble role="assistant" content={"Two options.\n[[compare:7,9]]\nEnjoy!"} />);
+
+  expect(screen.getByText(/Two options\./)).toBeTruthy();
+  expect(screen.queryByText(/compare:/)).toBeNull();
 });
 
 test("strips the outfit marker line from the visible reply", () => {
