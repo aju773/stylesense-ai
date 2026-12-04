@@ -1,9 +1,26 @@
-import { useEffect, useRef, useState } from "react";
-import { useConversations, useRenameConversation } from "../../hooks/useConversations";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useConversations,
+  useDeleteConversation,
+  useRenameConversation,
+  useRestoreConversation,
+} from "../../hooks/useConversations";
+import { useAuth } from "../../context/AuthContext";
 import type { Conversation } from "../../api/chat";
+import Toast from "../common/Toast";
+import { groupConversations } from "../../lib/groupConversations";
+import {
+  DotsIcon,
+  NewChatIcon,
+  PencilIcon,
+  SearchIcon,
+  SidebarIcon,
+  TrashIcon,
+} from "./icons";
 
 const COLLAPSE_STORAGE_KEY = "chat.sidebarCollapsed";
 const TITLE_MAX_LENGTH = 50;
+const UNDO_MS = 5000;
 
 interface ConversationSidebarProps {
   activeConversationId: number | null;
@@ -12,53 +29,21 @@ interface ConversationSidebarProps {
   onCloseMobile: () => void;
 }
 
-function PencilIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-    </svg>
-  );
-}
-
-function ChevronIcon({ direction }: { direction: "left" | "right" }) {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={direction === "right" ? "rotate-180" : ""}
-    >
-      <path d="M15 18l-6-6 6-6" />
-    </svg>
-  );
-}
+const titleOf = (c: Conversation) => c.title || "New conversation";
 
 interface ConversationRowProps {
   conversation: Conversation;
   isActive: boolean;
   onSelect: () => void;
+  onDelete: () => void;
 }
 
-function ConversationRow({ conversation, isActive, onSelect }: ConversationRowProps) {
+function ConversationRow({ conversation, isActive, onSelect, onDelete }: ConversationRowProps) {
   const [isEditing, setIsEditing] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [draft, setDraft] = useState(conversation.title ?? "");
   const inputRef = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const rename = useRenameConversation();
 
   useEffect(() => {
@@ -68,8 +53,23 @@ function ConversationRow({ conversation, isActive, onSelect }: ConversationRowPr
     }
   }, [isEditing]);
 
-  function startEditing(e: React.MouseEvent) {
-    e.stopPropagation();
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !menuRef.current?.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [menuOpen]);
+
+  function startEditing() {
+    setMenuOpen(false);
     setDraft(conversation.title ?? "");
     setIsEditing(true);
   }
@@ -81,20 +81,15 @@ function ConversationRow({ conversation, isActive, onSelect }: ConversationRowPr
     }
   }
 
-  function cancel() {
-    setDraft(conversation.title ?? "");
-    setIsEditing(false);
-  }
-
   if (isEditing) {
     return (
-      <div className="w-full text-left p-4 rounded-lg bg-white shadow-sm relative">
+      <div className="px-2.5 py-2 rounded-lg bg-[#E8E8EA]">
         <input
           ref={inputRef}
           value={draft}
           maxLength={TITLE_MAX_LENGTH}
+          aria-label="Conversation title"
           onChange={(e) => setDraft(e.target.value)}
-          onClick={(e) => e.stopPropagation()}
           onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -102,51 +97,89 @@ function ConversationRow({ conversation, isActive, onSelect }: ConversationRowPr
               commit();
             } else if (e.key === "Escape") {
               e.preventDefault();
-              cancel();
+              setDraft(conversation.title ?? "");
+              setIsEditing(false);
             }
           }}
-          className="w-full text-sm font-medium text-[#1A1A1A] bg-transparent outline-none border-b border-[#1A1A1A]"
+          className="w-full text-[13.5px] text-[#1A1A1A] bg-transparent outline-none border-b border-[#1A1A1A]"
         />
-        <p className="text-xs text-[#777] mt-1">
-          {new Date(conversation.updated_at).toLocaleDateString()}
-        </p>
       </div>
     );
   }
 
   return (
-    <button
-      onClick={onSelect}
-      className={`group w-full text-left p-4 rounded-lg transition-colors relative ${
-        isActive ? "bg-white shadow-sm" : "hover:bg-[#F5F5F5]"
+    <div
+      ref={menuRef}
+      className={`group relative flex items-center rounded-lg transition-colors ${
+        isActive ? "bg-[#E8E8EA]" : "hover:bg-[#EFEFF1]"
       }`}
     >
-      {isActive && (
-        <div className="absolute left-0 top-0 bottom-0 w-1 bg-[#1A1A1A] rounded-l" />
-      )}
-      <div className="flex items-center justify-between gap-2">
-        <h4 className="text-sm font-medium text-[#1A1A1A] truncate">
-          {conversation.title || "New conversation"}
-        </h4>
-        <span
-          role="button"
-          tabIndex={0}
-          aria-label="Rename conversation"
-          onClick={startEditing}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              startEditing(e as unknown as React.MouseEvent);
-            }
-          }}
-          className="flex-shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100 text-[#777] hover:text-[#1A1A1A] p-1 -m-1 rounded transition-opacity"
+      <button
+        onClick={onSelect}
+        aria-current={isActive ? "page" : undefined}
+        title={titleOf(conversation)}
+        className="flex-1 min-w-0 text-left px-2.5 py-2 text-[13.5px] text-[#1A1A1A] truncate"
+      >
+        {titleOf(conversation)}
+      </button>
+      <button
+        onClick={() => setMenuOpen((open) => !open)}
+        aria-label={`Options for ${titleOf(conversation)}`}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        className={`mr-1 w-7 h-7 flex flex-shrink-0 items-center justify-center rounded-md text-[#777] hover:text-[#1A1A1A] focus:opacity-100 transition-opacity ${
+          menuOpen || isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100 max-md:opacity-100"
+        }`}
+      >
+        <DotsIcon />
+      </button>
+      {menuOpen && (
+        <div
+          role="menu"
+          className="absolute right-1 top-9 z-30 w-40 rounded-xl bg-white p-1 shadow-[0_8px_30px_rgba(0,0,0,0.16)]"
         >
-          <PencilIcon />
-        </span>
-      </div>
-      <p className="text-xs text-[#777] mt-1">
-        {new Date(conversation.updated_at).toLocaleDateString()}
-      </p>
+          <button
+            role="menuitem"
+            onClick={startEditing}
+            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] hover:bg-[#F3F3F3]"
+          >
+            <PencilIcon /> Rename
+          </button>
+          <button
+            role="menuitem"
+            onClick={() => {
+              setMenuOpen(false);
+              onDelete();
+            }}
+            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-[#D64045] hover:bg-[#F3F3F3]"
+          >
+            <TrashIcon /> Delete
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function IconButton({
+  label,
+  onClick,
+  children,
+  shortcut,
+}: {
+  label: string;
+  onClick: () => void;
+  children: React.ReactNode;
+  shortcut?: string;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      aria-label={label}
+      title={shortcut ? `${label} (${shortcut})` : label}
+      className="w-9 h-9 flex items-center justify-center rounded-lg text-[#555] hover:bg-[#E8E8EA] hover:text-[#1A1A1A] transition-colors"
+    >
+      {children}
     </button>
   );
 }
@@ -154,42 +187,150 @@ function ConversationRow({ conversation, isActive, onSelect }: ConversationRowPr
 function SidebarContent({
   activeConversationId,
   onSelectConversation,
-  extraHeaderControl,
+  collapsed,
+  onToggle,
+  toggleLabel,
+  searchRef,
 }: {
   activeConversationId: number | null;
   onSelectConversation: (id: number | null) => void;
-  extraHeaderControl?: React.ReactNode;
+  collapsed: boolean;
+  onToggle: () => void;
+  toggleLabel: string;
+  searchRef: React.RefObject<HTMLInputElement | null>;
 }) {
   const { data: conversations, isLoading } = useConversations();
+  const { user } = useAuth();
+  const [query, setQuery] = useState("");
+  const [deleted, setDeleted] = useState<{ id: number; wasActive: boolean } | null>(null);
+  const deleteConversation = useDeleteConversation();
+  const restoreConversation = useRestoreConversation();
+  const closeToast = useCallback(() => setDeleted(null), []);
+
+  function handleDelete(conversation: Conversation) {
+    const wasActive = conversation.id === activeConversationId;
+    deleteConversation.mutate(conversation.id);
+    if (wasActive) onSelectConversation(null);
+    setDeleted({ id: conversation.id, wasActive });
+  }
+
+  function undoDelete() {
+    if (!deleted) return;
+    restoreConversation.mutate(deleted.id);
+    if (deleted.wasActive) onSelectConversation(deleted.id);
+    setDeleted(null);
+  }
+
+  const filtered = (conversations ?? []).filter((c) =>
+    titleOf(c).toLowerCase().includes(query.trim().toLowerCase())
+  );
+  const groups = groupConversations(filtered);
+  const name = user?.first_name || user?.email.split("@")[0] || "";
 
   return (
-    <div className="w-[280px] h-full flex flex-col">
-      <div className="px-6 py-8 flex items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold tracking-[0.1em] uppercase text-[#1A1A1A]">
-          History
-        </h3>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => onSelectConversation(null)}
-            aria-label="New conversation"
-            className="w-10 h-10 flex items-center justify-center rounded-full bg-[#1A1A1A] text-white hover:bg-[#333] transition-colors"
+    <div className={`h-full flex flex-col ${collapsed ? "w-14 items-center" : "w-[260px]"}`}>
+      <div
+        className={`flex p-2.5 ${
+          collapsed ? "flex-col items-center gap-1" : "items-center justify-between"
+        }`}
+      >
+        <IconButton label={toggleLabel} onClick={onToggle}>
+          <SidebarIcon />
+        </IconButton>
+        <div className={`flex gap-0.5 ${collapsed ? "flex-col" : ""}`}>
+          <IconButton
+            label="Search chats"
+            shortcut="Ctrl+K"
+            onClick={() => {
+              if (collapsed) onToggle();
+              setTimeout(() => searchRef.current?.focus());
+            }}
           >
-            +
-          </button>
-          {extraHeaderControl}
+            <SearchIcon />
+          </IconButton>
+          <IconButton label="New chat" shortcut="Ctrl+Shift+O" onClick={() => onSelectConversation(null)}>
+            <NewChatIcon />
+          </IconButton>
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto px-6 pb-8 space-y-1">
-        {isLoading && <p className="text-sm text-[#777]">Loading...</p>}
-        {conversations?.map((conversation) => (
-          <ConversationRow
-            key={conversation.id}
-            conversation={conversation}
-            isActive={conversation.id === activeConversationId}
-            onSelect={() => onSelectConversation(conversation.id)}
-          />
-        ))}
+
+      {!collapsed && (
+        <>
+          <button
+            onClick={() => onSelectConversation(null)}
+            className="mx-2 flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#1A1A1A] hover:bg-[#EFEFF1]"
+          >
+            <span className="w-6 h-6 rounded-full bg-[#6366F1]/10 text-[#6366F1] text-xs flex items-center justify-center">
+              ✦
+            </span>
+            StyleSense AI
+          </button>
+          <label className="mx-2 mt-1 mb-1 flex items-center gap-2 rounded-lg bg-[#EBEBED] px-2.5 py-2 text-[#777] focus-within:ring-1 focus-within:ring-[#1A1A1A]/20">
+            <SearchIcon size={15} />
+            <input
+              ref={searchRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setQuery("");
+                  e.currentTarget.blur();
+                }
+              }}
+              placeholder="Search chats"
+              aria-label="Search chats"
+              className="flex-1 min-w-0 bg-transparent text-[13px] text-[#1A1A1A] outline-none placeholder:text-[#999]"
+            />
+            <kbd className="hidden md:inline text-[10px] text-[#999] border border-[#DDD] rounded px-1">Ctrl K</kbd>
+          </label>
+
+          <nav aria-label="Conversation history" className="flex-1 overflow-y-auto px-2 pb-3">
+            {isLoading && <p className="px-2.5 py-3 text-[13px] text-[#999]">Loading…</p>}
+            {!isLoading && filtered.length === 0 && (
+              <p className="px-2.5 py-3 text-[13px] text-[#999]">
+                {query ? `No chats match “${query}”` : "No chats yet. Start one above."}
+              </p>
+            )}
+            {groups.map((group) => (
+              <div key={group.label}>
+                <h3 className="px-2.5 pt-4 pb-1.5 text-[11px] font-medium text-[#999]">{group.label}</h3>
+                {group.items.map((conversation) => (
+                  <ConversationRow
+                    key={conversation.id}
+                    conversation={conversation}
+                    isActive={conversation.id === activeConversationId}
+                    onSelect={() => onSelectConversation(conversation.id)}
+                    onDelete={() => handleDelete(conversation)}
+                  />
+                ))}
+              </div>
+            ))}
+          </nav>
+        </>
+      )}
+
+      <div
+        className={`mt-auto border-t border-[#EBEBED] p-2.5 flex items-center gap-2.5 ${
+          collapsed ? "justify-center w-full" : ""
+        }`}
+      >
+        <span
+          title={name}
+          className="w-8 h-8 rounded-full bg-[#1A1A1A] text-white text-xs font-semibold flex flex-shrink-0 items-center justify-center uppercase"
+        >
+          {name.slice(0, 1)}
+        </span>
+        {!collapsed && <span className="text-[13.5px] text-[#1A1A1A] truncate">{name}</span>}
       </div>
+
+      {deleted && (
+        <Toast onClose={closeToast} duration={UNDO_MS}>
+          <span>Chat deleted</span>
+          <button onClick={undoDelete} className="font-semibold text-[#C9A96E] hover:underline">
+            Undo
+          </button>
+        </Toast>
+      )}
     </div>
   );
 }
@@ -203,10 +344,29 @@ export default function ConversationSidebar({
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem(COLLAPSE_STORAGE_KEY) === "true"
   );
+  const desktopSearchRef = useRef<HTMLInputElement>(null);
+  const mobileSearchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     localStorage.setItem(COLLAPSE_STORAGE_KEY, String(collapsed));
   }, [collapsed]);
+
+  // Ctrl/Cmd+K: focus chat search, expanding the rail first if needed.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (mobileOpen) {
+          mobileSearchRef.current?.focus();
+          return;
+        }
+        setCollapsed(false);
+        setTimeout(() => desktopSearchRef.current?.focus());
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -232,25 +392,20 @@ export default function ConversationSidebar({
 
   return (
     <>
-      <div className="hidden md:block relative flex-shrink-0 h-full">
-        <aside
-          className={`h-full bg-[#F9F7F4] overflow-hidden transition-[width] duration-300 ease-in-out ${
-            collapsed ? "w-0" : "w-[280px]"
-          }`}
-        >
-          <SidebarContent
-            activeConversationId={activeConversationId}
-            onSelectConversation={onSelectConversation}
-          />
-        </aside>
-        <button
-          onClick={() => setCollapsed((c) => !c)}
-          aria-label={collapsed ? "Show conversation history" : "Hide conversation history"}
-          className="absolute top-1/2 -right-3 -translate-y-1/2 z-10 w-6 h-6 flex items-center justify-center rounded-full bg-white border border-[#E5E5E5] text-[#777] hover:text-[#1A1A1A] shadow-sm transition-colors"
-        >
-          <ChevronIcon direction={collapsed ? "right" : "left"} />
-        </button>
-      </div>
+      <aside
+        className={`hidden md:block flex-shrink-0 h-full bg-[#F7F7F8] overflow-hidden transition-[width] duration-200 ease-out ${
+          collapsed ? "w-14" : "w-[260px]"
+        }`}
+      >
+        <SidebarContent
+          activeConversationId={activeConversationId}
+          onSelectConversation={onSelectConversation}
+          collapsed={collapsed}
+          onToggle={() => setCollapsed((c) => !c)}
+          toggleLabel={collapsed ? "Open sidebar" : "Close sidebar"}
+          searchRef={desktopSearchRef}
+        />
+      </aside>
 
       <div
         onClick={onCloseMobile}
@@ -264,22 +419,18 @@ export default function ConversationSidebar({
         aria-modal="true"
         aria-label="Conversation history"
         aria-hidden={!mobileOpen}
-        className={`md:hidden fixed inset-y-0 left-0 z-50 w-[280px] bg-[#F9F7F4] shadow-2xl transition-transform duration-300 ease-out ${
+        inert={!mobileOpen}
+        className={`md:hidden fixed inset-y-0 left-0 z-50 w-[280px] bg-[#F7F7F8] shadow-2xl transition-transform duration-300 ease-out ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
         <SidebarContent
           activeConversationId={activeConversationId}
           onSelectConversation={selectAndCloseMobile}
-          extraHeaderControl={
-            <button
-              onClick={onCloseMobile}
-              aria-label="Close conversation history"
-              className="w-10 h-10 flex items-center justify-center rounded-full text-[#777] hover:text-[#1A1A1A] hover:bg-[#F5F5F5] transition-colors"
-            >
-              ✕
-            </button>
-          }
+          collapsed={false}
+          onToggle={onCloseMobile}
+          toggleLabel="Close sidebar"
+          searchRef={mobileSearchRef}
         />
       </aside>
     </>

@@ -17,7 +17,7 @@ export const QuickReplies = createComponentImplementation(QuickRepliesApi, ({ pr
   return (
     <>
       {props.child && buildChild(props.child)}
-      <div className="ml-11 mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
         {props.replies.map((reply) => (
           <button
             key={reply.label}

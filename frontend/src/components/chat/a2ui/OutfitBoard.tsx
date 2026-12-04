@@ -54,7 +54,7 @@ export const OutfitBoard = createComponentImplementation(OutfitBoardApi, ({ prop
   }
 
   return (
-    <div className="ml-11 mt-4 border-l-2 border-[#6366F1]/30 pl-5">
+    <div className="mt-4 border-l-2 border-[#6366F1]/30 pl-5">
       <p className="text-[10px] uppercase tracking-[0.15em] text-[#777]">Complete look</p>
       <h3 className="mb-3 text-base font-semibold text-[#1A1A1A]">{props.name}</h3>
       <div className="divide-y divide-[#E5E5E5]">

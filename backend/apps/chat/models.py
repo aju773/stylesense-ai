@@ -38,6 +38,10 @@ class ChatMessage(models.Model):
         help_text="Catalog products this message cites via [[product:id]] markers.",
     )
     ui = models.JSONField(null=True, blank=True)
+    stopped = models.BooleanField(
+        default=False,
+        help_text="True when the user stopped generation; content is the partial reply.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

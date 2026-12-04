@@ -1,3 +1,4 @@
+import asyncio
 import io
 import json
 import re
@@ -595,6 +596,92 @@ class GenerativeUiPipelineTests(TestCase):
         ui = self.history(events[0]["conversation_id"])[1]["ui"]
 
         self.assertEqual(ui[2]["updateDataModel"]["value"]["products"], {})
+
+    def test_stopped_stream_saves_partial_reply_without_ui(self):
+        async def run():
+            calls = iter([False, True])
+            return [
+                e
+                async for e in ChatService().send_message_stream(
+                    self.user, None, "shirts?", should_stop=lambda: next(calls)
+                )
+            ]
+
+        events = async_to_sync(run)()
+
+        self.assertEqual(
+            [e["event"] for e in events], ["stream_start", "token", "stream_end"]
+        )
+        self.assertTrue(events[-1]["stopped"])
+        assistant = self.history(events[0]["conversation_id"])[1]
+        self.assertEqual(assistant["content"], self.reply[:10])
+        self.assertTrue(assistant["stopped"])
+        self.assertIsNone(assistant["ui"])
+
+
+class ConversationDeleteTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(email="a@example.com", password="x")
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+        self.conversation = Conversation.objects.create(user=self.user, title="Wedding")
+        self.url = f"/api/chat/conversations/{self.conversation.pk}/"
+
+    def listed_ids(self):
+        return [c["id"] for c in self.client.get("/api/chat/conversations/").json()]
+
+    def test_delete_hides_conversation_and_restore_brings_it_back(self):
+        self.assertEqual(self.client.delete(self.url).status_code, 204)
+        self.assertEqual(self.listed_ids(), [])
+        self.assertTrue(Conversation.objects.filter(pk=self.conversation.pk).exists())
+
+        response = self.client.patch(self.url, {"is_active": True}, format="json")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.listed_ids(), [self.conversation.pk])
+        self.assertEqual(response.json()["title"], "Wedding")
+
+    def test_cannot_delete_someone_elses_conversation(self):
+        other = User.objects.create_user(email="b@example.com", password="x")
+        self.client.force_authenticate(other)
+
+        self.assertEqual(self.client.delete(self.url).status_code, 404)
+        self.conversation.refresh_from_db()
+        self.assertTrue(self.conversation.is_active)
+
+    def test_rename_still_works(self):
+        response = self.client.patch(self.url, {"title": " Diwali "}, format="json")
+
+        self.assertEqual(response.json()["title"], "Diwali")
+        self.conversation.refresh_from_db()
+        self.assertTrue(self.conversation.is_active)
+
+
+class ChatConsumerStopTests(SimpleTestCase):
+    async def test_stop_action_reaches_the_stream_and_is_not_an_error(self):
+        seen = {}
+
+        class FakeChatService:
+            async def send_message_stream(self, should_stop, **kwargs):
+                yield {"event": "stream_start", "conversation_id": "1"}
+                for _ in range(200):
+                    if should_stop():
+                        seen["stopped"] = True
+                        break
+                    await asyncio.sleep(0.01)
+                yield {"event": "stream_end", "stopped": seen.get("stopped", False)}
+
+        communicator = WebsocketCommunicator(ChatConsumer.as_asgi(), "/ws/chat/")
+        communicator.scope["user"] = SimpleNamespace(is_anonymous=False)
+        with patch("apps.chat.consumers.ChatService", FakeChatService):
+            await communicator.connect()
+            await communicator.send_json_to({"message": "show me shirts"})
+            await communicator.receive_json_from()
+            await communicator.send_json_to({"action": "stop"})
+            end = await communicator.receive_json_from(timeout=3)
+        await communicator.disconnect()
+
+        self.assertEqual(end, {"event": "stream_end", "stopped": True})
 
 
 class PreferenceFormTests(TestCase):

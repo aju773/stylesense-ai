@@ -25,6 +25,7 @@ class ChatMessageSerializer(serializers.ModelSerializer):
             "ai_provider_used",
             "created_at",
             "ui",
+            "stopped",
         ]
         read_only_fields = fields
 
@@ -54,5 +55,10 @@ class SendMessageSerializer(serializers.Serializer):
     conversation_id = serializers.IntegerField(required=False, default=None)
 
 
-class RenameConversationSerializer(serializers.Serializer):
-    title = serializers.CharField(max_length=50, allow_blank=True, trim_whitespace=True)
+class UpdateConversationSerializer(serializers.Serializer):
+    """Rename (`title`) and/or restore a deleted conversation (`is_active: true`)."""
+
+    title = serializers.CharField(
+        max_length=50, allow_blank=True, trim_whitespace=True, required=False
+    )
+    is_active = serializers.BooleanField(required=False)

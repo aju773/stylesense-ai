@@ -25,9 +25,15 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         self.message_times: list[float] = []
         self.send_lock = asyncio.Lock()
         self.stream_task = None
+        self.stop_requested = False
         await self.accept()
 
     async def receive_json(self, content):
+        if content.get("action") == "stop":
+            # Cooperative: the stream loop checks this between tokens and saves the partial reply.
+            self.stop_requested = self.is_streaming
+            return
+
         if self.is_streaming:
             await self._send_json_safe({"event": "error", "message": "A response is already streaming."})
             return
@@ -47,6 +53,7 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         conversation_id = content.get("conversation_id")
 
         self.is_streaming = True
+        self.stop_requested = False
         self.stream_task = asyncio.create_task(self._stream_response(conversation_id, message_text))
 
     async def _stream_response(self, conversation_id, message_text):
@@ -55,6 +62,7 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
                 user=self.scope["user"],
                 conversation_id=conversation_id,
                 message_text=message_text,
+                should_stop=lambda: self.stop_requested,
             ):
                 await self._send_json_safe(event)
         except Exception:

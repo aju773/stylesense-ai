@@ -50,7 +50,7 @@ export const PreferenceForm = createComponentImplementation(PreferenceFormApi, (
   }
 
   return (
-    <form onSubmit={submit} className="ml-11 mt-4 max-w-sm space-y-3 rounded-2xl border border-[#E5E5E5] p-4">
+    <form onSubmit={submit} className="mt-4 max-w-sm space-y-3 rounded-2xl border border-[#E5E5E5] p-4">
       <label className="block text-xs text-[#555]">
         Size
         <select value={chosenSize} onChange={(e) => setSize(e.target.value)} disabled={disabled} className={fieldClass}>

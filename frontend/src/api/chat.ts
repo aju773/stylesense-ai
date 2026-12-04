@@ -29,6 +29,7 @@ export interface ChatMessageRecord {
   ai_provider_used: string | null;
   created_at: string;
   ui: unknown[] | null;
+  stopped: boolean;
 }
 
 export async function fetchConversations(): Promise<Conversation[]> {
@@ -52,6 +53,19 @@ export async function renameConversation(
   const response = await api.patch<Conversation>(
     `/chat/conversations/${conversationId}/`,
     { title }
+  );
+  return response.data;
+}
+
+/** Soft delete: the conversation is hidden from the list until restored. */
+export async function deleteConversation(conversationId: number): Promise<void> {
+  await api.delete(`/chat/conversations/${conversationId}/`);
+}
+
+export async function restoreConversation(conversationId: number): Promise<Conversation> {
+  const response = await api.patch<Conversation>(
+    `/chat/conversations/${conversationId}/`,
+    { is_active: true }
   );
   return response.data;
 }

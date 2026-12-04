@@ -5,6 +5,7 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   ui?: unknown[] | null;
+  stopped?: boolean;
 }
 
 const WS_URL = `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${
@@ -76,6 +77,13 @@ export function useChat() {
             break;
           case "stream_end":
             setIsStreaming(false);
+            if (data.stopped) {
+              setMessages((prev) => {
+                const next = [...prev];
+                next[next.length - 1] = { ...next[next.length - 1], stopped: true };
+                return next;
+              });
+            }
             break;
           case "error":
             setIsStreaming(false);
@@ -101,10 +109,22 @@ export function useChat() {
     );
   }, []);
 
+  const stopGeneration = useCallback(() => {
+    wsRef.current?.send(JSON.stringify({ action: "stop" }));
+  }, []);
+
   const clearMessages = useCallback(() => {
     setMessages([]);
     setConversationId(null);
   }, []);
 
-  return { messages, isStreaming, isConnected, sendMessage, clearMessages, conversationId };
+  return {
+    messages,
+    isStreaming,
+    isConnected,
+    sendMessage,
+    stopGeneration,
+    clearMessages,
+    conversationId,
+  };
 }

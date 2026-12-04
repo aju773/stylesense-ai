@@ -7,8 +7,8 @@ from .models import ChatMessage, Conversation
 from .serializers import (
     ChatMessageSerializer,
     ConversationSerializer,
-    RenameConversationSerializer,
     SendMessageSerializer,
+    UpdateConversationSerializer,
 )
 from .services.chat_service import ChatService
 
@@ -17,9 +17,11 @@ class ConversationListView(APIView):
     permission_classes = [IsAuthenticated]
 
     async def get(self, request):
-        """List user's conversations (newest first)."""
+        """List user's active conversations (most recently used first)."""
         conversations = []
-        async for convo in request.user.conversations.order_by("-created_at"):
+        async for convo in request.user.conversations.filter(is_active=True).order_by(
+            "-updated_at"
+        ):
             conversations.append(convo)
         serializer = ConversationSerializer(conversations, many=True)
         return Response(serializer.data)
@@ -28,28 +30,50 @@ class ConversationListView(APIView):
 class ConversationDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
-    async def patch(self, request, conversation_id):
-        """Rename a conversation, or clear its title back to auto-generated.
-
-        Scoped to the caller's own conversations the same way
+    async def _get_owned(self, request, conversation_id):
+        """Scoped to the caller's own conversations the same way
         `get_owned_item` scopes cart/wishlist rows: someone else's id is
         indistinguishable from a nonexistent one.
         """
         try:
-            conversation = await Conversation.objects.aget(
+            return await Conversation.objects.aget(
                 pk=conversation_id,
                 user=request.user,
             )
         except Conversation.DoesNotExist:
+            return None
+
+    async def patch(self, request, conversation_id):
+        """Rename a conversation (blank title clears it back to auto-generated),
+        or restore a soft-deleted one with `is_active: true` (delete undo)."""
+        conversation = await self._get_owned(request, conversation_id)
+        if conversation is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
-        serializer = RenameConversationSerializer(data=request.data)
+        serializer = UpdateConversationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
 
-        conversation.title = serializer.validated_data["title"] or None
-        await conversation.asave(update_fields=["title"])
+        update_fields = []
+        if "title" in data:
+            conversation.title = data["title"] or None
+            update_fields.append("title")
+        if "is_active" in data:
+            conversation.is_active = data["is_active"]
+            update_fields.append("is_active")
+        if update_fields:
+            await conversation.asave(update_fields=update_fields)
 
         return Response(ConversationSerializer(conversation).data)
+
+    async def delete(self, request, conversation_id):
+        """Soft delete: hide from the list, keep the rows so undo can restore it."""
+        conversation = await self._get_owned(request, conversation_id)
+        if conversation is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        conversation.is_active = False
+        await conversation.asave(update_fields=["is_active"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class ConversationMessagesView(APIView):

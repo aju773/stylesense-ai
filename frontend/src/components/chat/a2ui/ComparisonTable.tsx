@@ -25,7 +25,7 @@ const ROWS: [string, (p: ChatProductCard) => string][] = [
 export const ComparisonTable = createComponentImplementation(ComparisonTableApi, ({ props }) => {
   const products = loadedProducts(props.products);
   return (
-    <div className="ml-11 mt-4 overflow-x-auto">
+    <div className="mt-4 overflow-x-auto">
       <table className="w-full border-collapse text-left text-sm">
         <thead>
           <tr>

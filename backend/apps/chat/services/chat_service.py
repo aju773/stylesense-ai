@@ -82,14 +82,22 @@ def _build_user_profile_block(user) -> str:
 
     if not lines:
         return ""
-    return "\nShopper's style profile (use as guidance, not a hard filter):\n" + "\n".join(lines) + "\n"
+    return (
+        "\nShopper's style profile (use as guidance, not a hard filter):\n"
+        + "\n".join(lines)
+        + "\n"
+    )
 
 
 async def _can_ask_preferences(user, conversation_id) -> bool:
     """The form shows only while size, budget or gender is missing, and once per conversation."""
     prefs = user.style_preferences or {}
     budget = prefs.get("budget") or {}
-    if prefs.get("size") and prefs.get("gender") and (budget.get("min") is not None or budget.get("max") is not None):
+    if (
+        prefs.get("size")
+        and prefs.get("gender")
+        and (budget.get("min") is not None or budget.get("max") is not None)
+    ):
         return False
     return not await ChatMessage.objects.filter(
         conversation_id=conversation_id, ui__contains=[{"component": "PreferenceForm"}]
@@ -113,15 +121,21 @@ class ChatService:
         product_ids = extract_product_ids(content)
         products = {
             product.pk: product
-            async for product in Product.objects.filter(pk__in=product_ids, is_active=True).prefetch_related("images")
+            async for product in Product.objects.filter(
+                pk__in=product_ids, is_active=True
+            ).prefetch_related("images")
         }
         await ai_message.products.aset(products.values())
-        if ASK_RE.search(content or "") and not await _can_ask_preferences(user, ai_message.conversation_id):
+        if ASK_RE.search(content or "") and not await _can_ask_preferences(
+            user, ai_message.conversation_id
+        ):
             content = ASK_RE.sub("", content)
         components = select_components(content, products)
         if not components:
             return None
-        messages = build_messages(f"msg-{ai_message.pk}", components, products, extract_reasons(content))
+        messages = build_messages(
+            f"msg-{ai_message.pk}", components, products, extract_reasons(content)
+        )
         if messages:
             ai_message.ui = components
             await ai_message.asave(update_fields=["ui"])
@@ -174,13 +188,17 @@ class ChatService:
             await conversation.asave(update_fields=["title"])
         return conversation, ai_message
 
-    async def send_message_stream(self, user, conversation_id, message_text):
+    async def send_message_stream(
+        self, user, conversation_id, message_text, should_stop=None
+    ):
         """Process a user message and stream the AI response token-by-token.
 
         Yields:
             str: Individual tokens as they arrive from the AI provider.
 
         After the stream completes, the full AI response is saved as a ChatMessage.
+        `should_stop()` returning True ends the stream early: the partial reply is
+        saved with `stopped=True` and gets no generative UI (its markers may be cut off).
         """
         if conversation_id:
             conversation = await Conversation.objects.aget(
@@ -210,7 +228,11 @@ class ChatService:
         )
         messages = [{"role": "system", "content": system_prompt}] + history
         full_response = []
+        stopped = False
         async for token in self.orchestrator.generate_completion_stream(messages):
+            if should_stop and should_stop():
+                stopped = True
+                break
             full_response.append(token)
             yield {"event": "token", "content": token}
         ai_content = "".join(full_response)
@@ -218,11 +240,18 @@ class ChatService:
             conversation=conversation,
             role="assistant",
             content=ai_content,
+            stopped=stopped,
         )
-        ui = await self._attach_ui(ai_message, ai_content, user)
-        if ui:
-            yield {"event": "ui", "messages": ui}
+        if not stopped:
+            ui = await self._attach_ui(ai_message, ai_content, user)
+            if ui:
+                yield {"event": "ui", "messages": ui}
         if not conversation.title:
             conversation.title = message_text[:50]
             await conversation.asave(update_fields=["title"])
-        yield {"event": "stream_end", "message_id": str(ai_message.pk), "conversation_id": str(conversation.pk)}
+        yield {
+            "event": "stream_end",
+            "message_id": str(ai_message.pk),
+            "conversation_id": str(conversation.pk),
+            "stopped": stopped,
+        }

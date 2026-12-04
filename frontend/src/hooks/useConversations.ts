@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  deleteConversation,
   fetchConversations,
   renameConversation,
+  restoreConversation,
   type Conversation,
 } from "../api/chat";
 
@@ -51,5 +53,42 @@ export function useRenameConversation() {
           current
       );
     },
+  });
+}
+
+export function useDeleteConversation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: number) => deleteConversation(id),
+
+    onMutate: async (id) => {
+      await queryClient.cancelQueries({ queryKey: CONVERSATIONS_QUERY_KEY });
+      const previous = queryClient.getQueryData<Conversation[]>(
+        CONVERSATIONS_QUERY_KEY
+      );
+      queryClient.setQueryData<Conversation[]>(
+        CONVERSATIONS_QUERY_KEY,
+        (current) => current?.filter((c) => c.id !== id) ?? current
+      );
+      return { previous };
+    },
+
+    onError: (_error, _id, context) => {
+      if (context?.previous !== undefined) {
+        queryClient.setQueryData(CONVERSATIONS_QUERY_KEY, context.previous);
+      }
+    },
+
+    onSettled: () => queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY }),
+  });
+}
+
+export function useRestoreConversation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: number) => restoreConversation(id),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY }),
   });
 }

@@ -42,7 +42,7 @@ export default function PicksBlock({
   if (count === 0) return null;
 
   return (
-    <div className="ml-11 mt-4 border-l-2 border-[#6366F1]/30 pl-5">
+    <div className="mt-4 border-l-2 border-[#6366F1]/30 pl-5">
       <p className="mb-3 text-[10px] uppercase tracking-[0.15em] text-[#777]">
         {count} pick{count === 1 ? "" : "s"} for you
       </p>
