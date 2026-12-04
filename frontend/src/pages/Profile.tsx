@@ -5,8 +5,8 @@ import { useMe, useUpdateMe } from "../hooks/useMe";
 import type { User } from "../api/auth";
 
 const VIBE_CHOICES = ["Minimalist", "Tailored", "Bohemian", "Streetwear", "Monochrome"] as const;
-const SIZE_CHOICES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
-const GENDER_CHOICES = ["Women", "Men", "Unisex"] as const;
+export const SIZE_CHOICES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
+export const GENDER_CHOICES = ["Women", "Men", "Unisex"] as const;
 
 interface Budget {
   min?: number;

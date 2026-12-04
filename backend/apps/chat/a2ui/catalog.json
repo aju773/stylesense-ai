@@ -1,6 +1,15 @@
 {
   "catalogId": "stylesense/v1",
   "components": {
+    "PreferenceForm": {
+      "type": "object",
+      "required": ["id", "component"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "component": {"const": "PreferenceForm"}
+      }
+    },
     "ProductCarousel": {
       "type": "object",
       "required": ["id", "component", "products"],

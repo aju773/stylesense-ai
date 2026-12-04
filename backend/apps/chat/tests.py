@@ -419,3 +419,49 @@ class GenerativeUiPipelineTests(TestCase):
         validate_messages(ui)
         self.assertEqual(ui[1]["updateComponents"]["components"][0]["component"], "ProductCarousel")
         self.assertEqual(self.carousel_data(ui)["price"], "1499.00")
+
+
+class PreferenceFormTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(email="p@example.com", password="x")
+        self.reply = "What size do you wear?\n[[ask:preferences]]"
+        patcher = patch("apps.chat.services.chat_service.get_ai_orchestrator")
+        patcher.start().return_value.generate_completion = AsyncMock(side_effect=lambda messages: self.reply)
+        self.addCleanup(patcher.stop)
+        context = patch("apps.chat.services.chat_service.ContextBuilder")
+        context.start().return_value.build_product_context = AsyncMock(return_value="")
+        self.addCleanup(context.stop)
+
+    def send(self, conversation_id=None):
+        conversation, message = async_to_sync(ChatService().send_message)(self.user, conversation_id, "hi")
+        return conversation, message.ui
+
+    def test_ask_marker_shows_a_preference_form_when_the_profile_is_incomplete(self):
+        self.user.style_preferences = {"size": "M"}
+        self.user.save()
+
+        _, ui = self.send()
+
+        self.assertEqual(ui, [{"id": "root", "component": "PreferenceForm"}])
+        validate_messages(build_messages("msg-1", ui, {}, {}))
+        self.assertEqual(strip_markers(self.reply).strip(), "What size do you wear?")
+
+    def test_form_is_dropped_when_the_profile_is_complete(self):
+        self.user.style_preferences = {"size": "M", "gender": "Men", "budget": {"max": 2000}}
+        self.user.save()
+
+        _, ui = self.send()
+
+        self.assertIsNone(ui)
+
+    def test_form_is_dropped_when_already_shown_in_this_conversation(self):
+        conversation, first = self.send()
+        self.reply = "Still need it.\n[[ask:preferences]]\n[[reply:Skip]]"
+
+        _, second = self.send(conversation.pk)
+
+        self.assertEqual(first[0]["component"], "PreferenceForm")
+        self.assertEqual([c["component"] for c in second], ["QuickReplies"])
+
+    def test_system_prompt_documents_the_ask_marker(self):
+        self.assertIn("[[ask:preferences]]", SYSTEM_PROMPT)

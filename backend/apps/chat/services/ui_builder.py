@@ -12,7 +12,7 @@ from pathlib import Path
 
 import jsonschema
 
-from apps.chat.services.product_markers import COMPARE_RE, MARKER_RE, OUTFIT_RE, REPLY_RE, parse_ids
+from apps.chat.services.product_markers import ASK_RE, COMPARE_RE, MARKER_RE, OUTFIT_RE, REPLY_RE, parse_ids
 from apps.products.serializers import ProductCardSerializer
 
 logger = logging.getLogger(__name__)
@@ -79,8 +79,13 @@ def comparison(content: str, products: dict) -> tuple[int, dict] | None:
     }
 
 
+def preference_form(content: str, products: dict) -> tuple[int, dict] | None:
+    match = ASK_RE.search(content)
+    return (match.start(), {"id": "root", "component": "PreferenceForm"}) if match else None
+
+
 # Each finder returns (marker position, root component) or None. The earliest wins.
-BIG_COMPONENTS = [outfit, comparison, carousel]
+BIG_COMPONENTS = [outfit, comparison, preference_form, carousel]
 
 
 REPLIES_MAX, REPLY_LABEL_MAX = 4, 40

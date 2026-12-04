@@ -13,6 +13,7 @@ WHY_RE = re.compile(r"^\[\[why:(\d+)\]\][ \t]*(.+)$", re.MULTILINE)
 OUTFIT_RE = re.compile(r"^[ \t]*\[\[outfit:([\d,\s]+)\]\][ \t]*(.*)$", re.MULTILINE)
 REPLY_RE = re.compile(r"^[ \t]*\[\[reply:([^\]\n]*)\]\][ \t]*$", re.MULTILINE)
 COMPARE_RE = re.compile(r"^[ \t]*\[\[compare:([\d,\s]+)\]\][ \t]*$", re.MULTILINE)
+ASK_RE = re.compile(r"^[ \t]*\[\[ask:preferences\]\][ \t]*$", re.MULTILINE)
 ID_LIST_RE = re.compile(r"\[\[(?:product|outfit|compare):([\d,\s]+)\]\]")
 WHY_MAX_LENGTH = 200
 
@@ -57,4 +58,4 @@ def extract_reasons(text: str) -> dict[int, str]:
 
 def strip_markers(text: str) -> str:
     """Remove markers from text (for titles, previews, plain-text contexts)."""
-    return REPLY_RE.sub("", COMPARE_RE.sub("", OUTFIT_RE.sub("", MARKER_RE.sub("", text or ""))))
+    return ASK_RE.sub("", REPLY_RE.sub("", COMPARE_RE.sub("", OUTFIT_RE.sub("", MARKER_RE.sub("", text or "")))))

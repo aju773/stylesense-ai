@@ -3,7 +3,7 @@ import logging
 from apps.chat.models import ChatMessage, Conversation
 from apps.chat.services.context_builder import ContextBuilder
 from apps.chat.services.factory import get_ai_orchestrator
-from apps.chat.services.product_markers import extract_product_ids, extract_reasons
+from apps.chat.services.product_markers import ASK_RE, extract_product_ids, extract_reasons
 from apps.chat.services.ui_builder import build_messages, select_components
 from apps.products.models import Product
 
@@ -16,7 +16,7 @@ Your behavior:
 - Be conversational, warm, and concise. No walls of text.
 - If the user asks something completely unrelated to fashion, politely redirect.
 - Size and budget in the shopper's profile are not hard requirements — a product outside either is still worth mentioning with a caveat (e.g. "runs small, size up" or "over budget but worth it"). Never hide a good product only because of size or budget.
-- If a recommendation would clearly benefit from knowing the shopper's size, budget, gender or aesthetic, you may invite them to set their style preferences in their profile — but do this at most once per conversation.
+- If a recommendation would clearly benefit from knowing the shopper's size, budget or gender and the profile below lacks it, ask for it by putting [[ask:preferences]] on its own line; the app shows a short form. Do this at most once per conversation.
 {user_profile}
 Product citation rules (strict):
 - Each catalog entry below starts with its id, like [id:12]. When you mention a catalog product, write its name followed immediately by the marker [[product:12]] using that exact id.
@@ -71,6 +71,17 @@ def _build_user_profile_block(user) -> str:
     return "\nShopper's style profile (use as guidance, not a hard filter):\n" + "\n".join(lines) + "\n"
 
 
+async def _can_ask_preferences(user, conversation_id) -> bool:
+    """The form shows only while size, budget or gender is missing, and once per conversation."""
+    prefs = user.style_preferences or {}
+    budget = prefs.get("budget") or {}
+    if prefs.get("size") and prefs.get("gender") and (budget.get("min") is not None or budget.get("max") is not None):
+        return False
+    return not await ChatMessage.objects.filter(
+        conversation_id=conversation_id, ui__contains=[{"component": "PreferenceForm"}]
+    ).aexists()
+
+
 class ChatService:
     """Orchestrates a chat turn: history + context + AI + persistence."""
 
@@ -78,7 +89,7 @@ class ChatService:
         self.context_builder = ContextBuilder()
         self.orchestrator = get_ai_orchestrator()
 
-    async def _attach_ui(self, ai_message, content) -> list[dict] | None:
+    async def _attach_ui(self, ai_message, content, user) -> list[dict] | None:
         """Link cited products to the saved message and build its A2UI messages.
 
         Ids come from a prompt-level contract the model can break, so they are
@@ -91,6 +102,8 @@ class ChatService:
             async for product in Product.objects.filter(pk__in=product_ids, is_active=True).prefetch_related("images")
         }
         await ai_message.products.aset(products.values())
+        if ASK_RE.search(content or "") and not await _can_ask_preferences(user, ai_message.conversation_id):
+            content = ASK_RE.sub("", content)
         components = select_components(content, products)
         if not components:
             return None
@@ -141,7 +154,7 @@ class ChatService:
             role="assistant",
             content=ai_response,
         )
-        await self._attach_ui(ai_message, ai_response)
+        await self._attach_ui(ai_message, ai_response, user)
         if not conversation.title:
             conversation.title = message_text[:50]
             await conversation.asave(update_fields=["title"])
@@ -192,7 +205,7 @@ class ChatService:
             role="assistant",
             content=ai_content,
         )
-        ui = await self._attach_ui(ai_message, ai_content)
+        ui = await self._attach_ui(ai_message, ai_content, user)
         if ui:
             yield {"event": "ui", "messages": ui}
         if not conversation.title:
