@@ -424,6 +424,14 @@ class GenerativeUiPipelineTests(TestCase):
         self.assertEqual(ui[1]["updateComponents"]["components"][0]["component"], "ProductCarousel")
         self.assertEqual(self.carousel_data(ui)["price"], "1499.00")
 
+    def test_history_drops_products_that_are_no_longer_active(self):
+        events = async_to_sync(self.stream_events)()
+        Product.objects.filter(pk=self.shirt.pk).update(is_active=False)
+
+        ui = self.history(events[0]["conversation_id"])[1]["ui"]
+
+        self.assertEqual(ui[2]["updateDataModel"]["value"]["products"], {})
+
 
 class PreferenceFormTests(TestCase):
     def setUp(self):
@@ -457,6 +465,17 @@ class PreferenceFormTests(TestCase):
         _, ui = self.send()
 
         self.assertIsNone(ui)
+
+    def test_dropped_form_does_not_come_back_in_history(self):
+        self.user.style_preferences = {"size": "M", "gender": "Men", "budget": {"max": 2000}}
+        self.user.save()
+        conversation, _ = self.send()
+        client = APIClient()
+        client.force_authenticate(self.user)
+
+        history = client.get(f"/api/chat/conversations/{conversation.pk}/messages/").json()
+
+        self.assertIsNone(history[1]["ui"])
 
     def test_form_is_dropped_when_already_shown_in_this_conversation(self):
         conversation, first = self.send()

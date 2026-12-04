@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from apps.chat.services.product_markers import extract_reasons
-from apps.chat.services.ui_builder import build_messages, select_components
+from apps.chat.services.ui_builder import build_messages, carousel
 
 from .models import ChatMessage, Conversation
 
@@ -31,14 +31,17 @@ class ChatMessageSerializer(serializers.ModelSerializer):
     def get_ui(self, obj) -> list[dict] | None:
         """A2UI messages with product data from the DB, so price and stock are current.
 
-        Messages saved before `ui` existed rebuild their carousel from content markers.
+        Messages with no stored `ui` get only a carousel, so components dropped at send time stay dropped.
         """
         if obj.role != "assistant":
             return None
-        products = {product.pk: product for product in obj.products.all()}
-        components = obj.ui or select_components(obj.content, products)
+        products = {product.pk: product for product in obj.products.all() if product.is_active}
+        components = obj.ui
         if not components:
-            return None
+            found = carousel(obj.content, products)
+            if not found:
+                return None
+            components = [found[1]]
         return build_messages(f"msg-{obj.pk}", components, products, extract_reasons(obj.content))
 
 

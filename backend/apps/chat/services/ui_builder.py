@@ -31,16 +31,22 @@ def select_product_action(product_id: int) -> dict:
     return {"event": {"name": "selectProduct", "context": {"productId": product_id}}}
 
 
+def id_window(ids, products: dict, cap: int | None, minimum: int) -> list[int] | None:
+    """Dedupe ids, keep those loaded, cap; None if fewer than `minimum` remain."""
+    kept = [pk for pk in dict.fromkeys(ids) if pk in products][:cap]
+    return kept if len(kept) >= minimum else None
+
+
+def product_items(ids: list[int]) -> list[dict]:
+    return [{"product": product_ref(pk), "onSelect": select_product_action(pk)} for pk in ids]
+
+
 def carousel(content: str, products: dict) -> tuple[int, dict] | None:
-    ids = [pk for pk in dict.fromkeys(map(int, MARKER_RE.findall(content))) if pk in products]
+    ids = id_window(map(int, MARKER_RE.findall(content)), products, None, 1)
     if not ids:
         return None
     # Inline citations rank last, so any explicit big-component marker wins (D16).
-    return len(content), {
-        "id": "root",
-        "component": "ProductCarousel",
-        "products": [{"product": product_ref(pk), "onSelect": select_product_action(pk)} for pk in ids],
-    }
+    return len(content), {"id": "root", "component": "ProductCarousel", "products": product_items(ids)}
 
 
 OUTFIT_MIN, OUTFIT_MAX, OUTFIT_NAME_MAX = 2, 6, 80
@@ -50,14 +56,14 @@ def outfit(content: str, products: dict) -> tuple[int, dict] | None:
     match = OUTFIT_RE.search(content)
     if not match:
         return None
-    ids = list(dict.fromkeys(pk for pk in parse_ids(match.group(1)) if pk in products))[:OUTFIT_MAX]
-    if len(ids) < OUTFIT_MIN:
+    ids = id_window(parse_ids(match.group(1)), products, OUTFIT_MAX, OUTFIT_MIN)
+    if not ids:
         return None
     return match.start(), {
         "id": "root",
         "component": "OutfitBoard",
         "name": match.group(2).strip()[:OUTFIT_NAME_MAX] or "Your outfit",
-        "items": [{"product": product_ref(pk), "onSelect": select_product_action(pk)} for pk in ids],
+        "items": product_items(ids),
         "total": {"@path": "/outfitTotal"},
     }
 
@@ -69,14 +75,10 @@ def comparison(content: str, products: dict) -> tuple[int, dict] | None:
     match = COMPARE_RE.search(content)
     if not match:
         return None
-    ids = list(dict.fromkeys(pk for pk in parse_ids(match.group(1)) if pk in products))[:COMPARE_MAX]
-    if len(ids) < COMPARE_MIN:
+    ids = id_window(parse_ids(match.group(1)), products, COMPARE_MAX, COMPARE_MIN)
+    if not ids:
         return None
-    return match.start(), {
-        "id": "root",
-        "component": "ComparisonTable",
-        "products": [{"product": product_ref(pk), "onSelect": select_product_action(pk)} for pk in ids],
-    }
+    return match.start(), {"id": "root", "component": "ComparisonTable", "products": product_items(ids)}
 
 
 def preference_form(content: str, products: dict) -> tuple[int, dict] | None:
