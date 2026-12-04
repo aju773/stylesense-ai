@@ -1,0 +1,93 @@
+[
+  {
+    "version": "1.0",
+    "createSurface": {
+      "surfaceId": "msg-3",
+      "catalogId": "stylesense/v1"
+    }
+  },
+  {
+    "version": "1.0",
+    "updateComponents": {
+      "surfaceId": "msg-3",
+      "components": [
+        {
+          "id": "root",
+          "component": "ComparisonTable",
+          "products": [
+            {
+              "product": {
+                "@path": "/products/7"
+              },
+              "onSelect": {
+                "event": {
+                  "name": "selectProduct",
+                  "context": {
+                    "productId": 7
+                  }
+                }
+              }
+            },
+            {
+              "product": {
+                "@path": "/products/9"
+              },
+              "onSelect": {
+                "event": {
+                  "name": "selectProduct",
+                  "context": {
+                    "productId": 9
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "version": "1.0",
+    "updateDataModel": {
+      "surfaceId": "msg-3",
+      "path": "/",
+      "value": {
+        "products": {
+          "7": {
+            "id": 7,
+            "name": "Linen Shirt",
+            "slug": "linen-shirt",
+            "brand": "Acme",
+            "price": "1499.00",
+            "discount_price": null,
+            "image_url": null,
+            "stock": 3,
+            "sizes": [
+              "M",
+              "L"
+            ],
+            "colors": [
+              "White"
+            ],
+            "reason": "Lighter for summer"
+          },
+          "9": {
+            "id": 9,
+            "name": "Suede Loafer",
+            "slug": "suede-loafer",
+            "brand": "Stride",
+            "price": "2999.00",
+            "discount_price": "2499.00",
+            "image_url": null,
+            "stock": 0,
+            "sizes": [
+              "9"
+            ],
+            "colors": [],
+            "reason": "Dressier but pricier"
+          }
+        }
+      }
+    }
+  }
+]

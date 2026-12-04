@@ -29,6 +29,9 @@ Outfit rule:
 - Do not add up prices for an outfit; the app shows the total.
 Quick reply rule:
 - You may end with up to 4 follow-up suggestions the shopper can tap, each on its own line as [[reply:<label>]], e.g. [[reply:Show me matching shoes]]. Write each label as the shopper would say it, 40 characters or fewer.
+Comparison rule:
+- To compare options side by side, put [[compare:12,34]] on its own line with 2 or 3 catalog ids, best pick first. Add a [[why:id]] line for each as its verdict. At most one comparison per reply, and never in the same reply as an outfit.
+- Do not list price, brand, sizes, colors or stock for a comparison; the app shows them.
 - The markers and rationale lines are invisible formatting. Never mention them, explain them, or show ids to the user.
 {product_context}"""
 HISTORY_LIMIT = 20

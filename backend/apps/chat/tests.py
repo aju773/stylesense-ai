@@ -13,7 +13,7 @@ from rest_framework.test import APIClient
 
 from apps.chat.consumers import ChatConsumer
 from apps.chat.models import ChatMessage, Conversation
-from apps.chat.services.chat_service import ChatService
+from apps.chat.services.chat_service import SYSTEM_PROMPT, ChatService
 from apps.users.models import User
 from apps.chat.services.context_builder import ContextBuilder
 from apps.chat.services.product_markers import extract_product_ids, strip_markers
@@ -237,6 +237,62 @@ class QuickRepliesBuilderTests(TestCase):
 
     def test_reply_lines_are_stripped_from_text(self):
         self.assertEqual(strip_markers("Hi there\n[[reply:Show me shoes]]").strip(), "Hi there")
+
+
+class ComparisonTableBuilderTests(TestCase):
+    def setUp(self):
+        tops = Category.objects.create(name="Tops", slug="tops")
+        self.shirt = Product.objects.create(
+            name="Linen Shirt", price=Decimal("1499.00"), brand="Acme", gender="Men", stock=3, category=tops,
+            sizes=["M", "L"], colors=["White"],
+        )
+        self.oxford = Product.objects.create(
+            name="Oxford Shirt", price=Decimal("1999.00"), brand="Weave", gender="Men", stock=0, category=tops
+        )
+        self.tee = Product.objects.create(name="Basic Tee", price=Decimal("499.00"), brand="Acme", gender="Men", category=tops)
+        self.products = {p.pk: p for p in (self.shirt, self.oxford, self.tee)}
+
+    def build(self, content, reasons=None):
+        components = select_components(content, self.products)
+        return components and build_messages("msg-1", components, self.products, reasons or {})
+
+    def test_compare_marker_becomes_a_table_with_db_cells_and_verdicts(self):
+        content = f"Two good options.\n[[compare:{self.shirt.pk}, {self.oxford.pk}]]\n[[why:{self.shirt.pk}]] Lighter"
+        messages = self.build(content, {self.shirt.pk: "Lighter"})
+
+        root = messages[1]["updateComponents"]["components"][0]
+        self.assertEqual(root["component"], "ComparisonTable")
+        self.assertEqual([i["product"]["@path"] for i in root["products"]],
+                         [f"/products/{self.shirt.pk}", f"/products/{self.oxford.pk}"])
+        self.assertNotIn("1499", json.dumps(messages[1]))
+        data = messages[2]["updateDataModel"]["value"]["products"]
+        self.assertEqual(data[str(self.shirt.pk)]["sizes"], ["M", "L"])
+        self.assertEqual(data[str(self.oxford.pk)]["stock"], 0)
+        self.assertEqual(data[str(self.shirt.pk)]["reason"], "Lighter")
+
+    def test_unknown_ids_are_dropped_capped_at_three_and_fewer_than_two_drops_the_table(self):
+        ids = f"{self.shirt.pk},999,{self.oxford.pk},{self.tee.pk},{self.shirt.pk}"
+        root = self.build(f"[[compare:{ids}]]")[1]["updateComponents"]["components"][0]
+        self.assertEqual(len(root["products"]), 3)
+
+        self.assertFalse(self.build(f"[[compare:{self.shirt.pk},999]]"))
+
+    def test_first_big_marker_wins(self):
+        content = (f"[[compare:{self.shirt.pk},{self.oxford.pk}]]\n"
+                   f"[[outfit:{self.shirt.pk},{self.tee.pk}]] Look\nOr [[product:{self.tee.pk}]].")
+
+        self.assertEqual([c["component"] for c in select_components(content, self.products)], ["ComparisonTable"])
+        later = f"[[outfit:{self.shirt.pk},{self.tee.pk}]] Look\n[[compare:{self.shirt.pk},{self.oxford.pk}]]"
+        self.assertEqual(select_components(later, self.products)[0]["component"], "OutfitBoard")
+
+    def test_compare_ids_are_extracted_and_markers_stripped(self):
+        content = "Pick one.\n[[compare:901, 902]]\n[[product:903]]"
+
+        self.assertEqual(extract_product_ids(content), [901, 902, 903])
+        self.assertEqual(strip_markers(content).strip(), "Pick one.")
+
+    def test_system_prompt_documents_the_compare_marker(self):
+        self.assertIn("[[compare:", SYSTEM_PROMPT)
 
 
 class ChatConsumerUiEventTests(SimpleTestCase):

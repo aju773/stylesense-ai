@@ -12,7 +12,7 @@ from pathlib import Path
 
 import jsonschema
 
-from apps.chat.services.product_markers import MARKER_RE, OUTFIT_RE, REPLY_RE, parse_ids
+from apps.chat.services.product_markers import COMPARE_RE, MARKER_RE, OUTFIT_RE, REPLY_RE, parse_ids
 from apps.products.serializers import ProductCardSerializer
 
 logger = logging.getLogger(__name__)
@@ -62,8 +62,25 @@ def outfit(content: str, products: dict) -> tuple[int, dict] | None:
     }
 
 
+COMPARE_MIN, COMPARE_MAX = 2, 3
+
+
+def comparison(content: str, products: dict) -> tuple[int, dict] | None:
+    match = COMPARE_RE.search(content)
+    if not match:
+        return None
+    ids = list(dict.fromkeys(pk for pk in parse_ids(match.group(1)) if pk in products))[:COMPARE_MAX]
+    if len(ids) < COMPARE_MIN:
+        return None
+    return match.start(), {
+        "id": "root",
+        "component": "ComparisonTable",
+        "products": [{"product": product_ref(pk), "onSelect": select_product_action(pk)} for pk in ids],
+    }
+
+
 # Each finder returns (marker position, root component) or None. The earliest wins.
-BIG_COMPONENTS = [outfit, carousel]
+BIG_COMPONENTS = [outfit, comparison, carousel]
 
 
 REPLIES_MAX, REPLY_LABEL_MAX = 4, 40
