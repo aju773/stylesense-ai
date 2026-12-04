@@ -1,3 +1,4 @@
+import io
 import json
 import re
 from decimal import Decimal
@@ -7,11 +8,14 @@ from unittest.mock import AsyncMock, patch
 import jsonschema
 from asgiref.sync import async_to_sync, sync_to_async
 from channels.testing import WebsocketCommunicator
+from django.core.management import CommandError, call_command
 from django.test import SimpleTestCase, TestCase
 
 from rest_framework.test import APIClient
 
 from apps.chat.consumers import ChatConsumer
+from apps.chat.management.commands import prompt_check
+from apps.chat.management.commands.prompt_check import check
 from apps.chat.models import ChatMessage, Conversation
 from apps.chat.services.chat_service import SYSTEM_PROMPT, ChatService
 from apps.users.models import User
@@ -465,3 +469,34 @@ class PreferenceFormTests(TestCase):
 
     def test_system_prompt_documents_the_ask_marker(self):
         self.assertIn("[[ask:preferences]]", SYSTEM_PROMPT)
+
+
+class PromptCheckTests(TestCase):
+    def setUp(self):
+        tops = Category.objects.create(name="Tops", slug="tops")
+        self.shirt = Product.objects.create(
+            name="Linen Shirt", price=Decimal("1499.00"), brand="Acme", gender="Men", stock=3, category=tops
+        )
+        self.jeans = Product.objects.create(
+            name="Slim Jeans", price=Decimal("1999.00"), brand="Acme", gender="Men", stock=3, category=tops
+        )
+        self.products = {self.shirt.pk: self.shirt, self.jeans.pk: self.jeans}
+
+    def test_check_passes_only_when_the_expected_component_renders(self):
+        s, j = self.shirt.pk, self.jeans.pk
+        self.assertIsNone(check(f"Try this.\n[[outfit:{s},{j}]] Brunch\n[[why:{s}]] Light.", self.products, "OutfitBoard"))
+        self.assertIsNone(check(f"[[compare:{s},{j}]]\n[[reply:Show shoes]]", self.products, "QuickReplies"))
+        self.assertIsNone(check("Tell me more.\n[[ask:preferences]]", self.products, "PreferenceForm"))
+        self.assertEqual(check("Plain prose only.", self.products, "ProductCarousel"), "no component")
+        self.assertIn("ProductCarousel", check(f"Shirt [[product:{s}]]", self.products, "ComparisonTable"))
+        self.assertEqual(check(f"[[outfit:{s}, {j}]]\n[[compare: {s}]] Pick", self.products, "OutfitBoard"),
+                         "malformed marker left in text")
+
+    def test_command_runs_every_prompt_and_exits_non_zero_when_a_provider_drifts(self):
+        provider = SimpleNamespace(generate_completion=AsyncMock(return_value="No markers here."))
+        with patch.object(prompt_check, "load_providers", return_value={"groq": provider}), \
+             patch.object(prompt_check, "ContextBuilder") as builder, \
+             self.assertRaises(CommandError):
+            builder.return_value.build_product_context = AsyncMock(return_value="ctx")
+            call_command("prompt_check", "--provider", "groq", stdout=io.StringIO())
+        self.assertEqual(provider.generate_completion.await_count, len(prompt_check.PROMPTS))
