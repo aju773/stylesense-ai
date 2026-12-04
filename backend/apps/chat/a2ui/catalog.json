@@ -47,6 +47,64 @@
           }
         }
       }
+    },
+    "OutfitBoard": {
+      "type": "object",
+      "required": ["id", "component", "name", "items", "total"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "component": {"const": "OutfitBoard"},
+        "name": {"type": "string", "minLength": 1, "maxLength": 80},
+        "items": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 6,
+          "items": {"$ref": "#/$defs/productItem"}
+        },
+        "total": {
+          "type": "object",
+          "required": ["@path"],
+          "additionalProperties": false,
+          "properties": {"@path": {"const": "/outfitTotal"}}
+        }
+      },
+      "$defs": {
+        "productItem": {
+          "type": "object",
+          "required": ["product", "onSelect"],
+          "additionalProperties": false,
+          "properties": {
+            "product": {
+              "type": "object",
+              "required": ["@path"],
+              "additionalProperties": false,
+              "properties": {"@path": {"type": "string", "pattern": "^/products/\\d+$"}}
+            },
+            "onSelect": {
+              "type": "object",
+              "required": ["event"],
+              "additionalProperties": false,
+              "properties": {
+                "event": {
+                  "type": "object",
+                  "required": ["name", "context"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {"const": "selectProduct"},
+                    "context": {
+                      "type": "object",
+                      "required": ["productId"],
+                      "additionalProperties": false,
+                      "properties": {"productId": {"type": "integer"}}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

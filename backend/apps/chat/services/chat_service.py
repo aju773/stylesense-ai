@@ -24,6 +24,9 @@ Product citation rules (strict):
 - Never recommend a specific catalog product without its marker.
 - Cite each product at most once per reply.
 - After your reply, on new lines, add one rationale line per product you cited: [[why:12]] followed by a single sentence (about 120 characters or fewer) saying why that pick fits. One line per cited id, in any order.
+Outfit rule:
+- To propose a complete look, put it on its own line as [[outfit:12,34,56]] followed by a short outfit name, e.g. [[outfit:12,34,56]] Weekend Brunch. Use 2 to 6 catalog ids, ideally from different categories (top, bottom, shoes, accessory). At most one outfit per reply.
+- Do not add up prices for an outfit; the app shows the total.
 - The markers and rationale lines are invisible formatting. Never mention them, explain them, or show ids to the user.
 {product_context}"""
 HISTORY_LIMIT = 20

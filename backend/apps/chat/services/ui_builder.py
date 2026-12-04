@@ -7,11 +7,12 @@ model so it can be rebuilt from the DB when history is served.
 import json
 import logging
 import re
+from decimal import Decimal
 from pathlib import Path
 
 import jsonschema
 
-from apps.chat.services.product_markers import extract_product_ids
+from apps.chat.services.product_markers import MARKER_RE, OUTFIT_RE, parse_ids
 from apps.products.serializers import ProductCardSerializer
 
 logger = logging.getLogger(__name__)
@@ -31,7 +32,7 @@ def select_product_action(product_id: int) -> dict:
 
 
 def carousel(content: str, products: dict) -> tuple[int, dict] | None:
-    ids = [pk for pk in extract_product_ids(content) if pk in products]
+    ids = [pk for pk in dict.fromkeys(map(int, MARKER_RE.findall(content))) if pk in products]
     if not ids:
         return None
     # Inline citations rank last, so any explicit big-component marker wins (D16).
@@ -42,8 +43,27 @@ def carousel(content: str, products: dict) -> tuple[int, dict] | None:
     }
 
 
+OUTFIT_MIN, OUTFIT_MAX, OUTFIT_NAME_MAX = 2, 6, 80
+
+
+def outfit(content: str, products: dict) -> tuple[int, dict] | None:
+    match = OUTFIT_RE.search(content)
+    if not match:
+        return None
+    ids = list(dict.fromkeys(pk for pk in parse_ids(match.group(1)) if pk in products))[:OUTFIT_MAX]
+    if len(ids) < OUTFIT_MIN:
+        return None
+    return match.start(), {
+        "id": "root",
+        "component": "OutfitBoard",
+        "name": match.group(2).strip()[:OUTFIT_NAME_MAX] or "Your outfit",
+        "items": [{"product": product_ref(pk), "onSelect": select_product_action(pk)} for pk in ids],
+        "total": {"@path": "/outfitTotal"},
+    }
+
+
 # Each finder returns (marker position, root component) or None. The earliest wins.
-BIG_COMPONENTS = [carousel]
+BIG_COMPONENTS = [outfit, carousel]
 
 
 def select_components(content: str, products: dict) -> list[dict] | None:
@@ -59,10 +79,15 @@ def build_messages(surface_id: str, components: list[dict], products: dict, reas
     ids = {int(pk) for pk in PRODUCT_PATH_RE.findall(json.dumps(components))}
     cards = ProductCardSerializer([products[pk] for pk in ids if pk in products], many=True).data
     data = {str(card["id"]): {**card, "reason": reasons.get(card["id"])} for card in cards}
+    value = {"products": data}
+    for component in components:
+        if component.get("component") == "OutfitBoard":
+            items = [products.get(int(item["product"]["@path"].rsplit("/", 1)[1])) for item in component["items"]]
+            value["outfitTotal"] = str(sum((p.discount_price or p.price for p in items if p), Decimal("0.00")))
     messages = [
         {"version": VERSION, "createSurface": {"surfaceId": surface_id, "catalogId": CATALOG_ID}},
         {"version": VERSION, "updateComponents": {"surfaceId": surface_id, "components": components}},
-        {"version": VERSION, "updateDataModel": {"surfaceId": surface_id, "path": "/", "value": {"products": data}}},
+        {"version": VERSION, "updateDataModel": {"surfaceId": surface_id, "path": "/", "value": value}},
     ]
     try:
         validate_messages(messages)

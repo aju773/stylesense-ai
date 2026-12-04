@@ -16,6 +16,7 @@ from apps.chat.models import ChatMessage, Conversation
 from apps.chat.services.chat_service import ChatService
 from apps.users.models import User
 from apps.chat.services.context_builder import ContextBuilder
+from apps.chat.services.product_markers import extract_product_ids, strip_markers
 from apps.chat.services.ui_builder import CATALOG_ID, build_messages, select_components, validate_messages
 from apps.products.models import Category, Product
 
@@ -140,6 +141,57 @@ class ProductCarouselBuilderTests(TestCase):
             validate_messages(messages)
 
 
+class OutfitBoardBuilderTests(TestCase):
+    def setUp(self):
+        tops = Category.objects.create(name="Tops", slug="tops")
+        shoes = Category.objects.create(name="Shoes", slug="shoes")
+        self.shirt = Product.objects.create(
+            name="Linen Shirt", price=Decimal("1499.00"), brand="Acme", gender="Men", stock=3, category=tops
+        )
+        self.loafer = Product.objects.create(
+            name="Suede Loafer", price=Decimal("2999.00"), discount_price=Decimal("2499.00"),
+            brand="Stride", gender="Men", stock=2, category=shoes
+        )
+        self.products = {self.shirt.pk: self.shirt, self.loafer.pk: self.loafer}
+
+    def build(self, content):
+        components = select_components(content, self.products)
+        return components and build_messages("msg-1", components, self.products, {})
+
+    def test_outfit_marker_becomes_a_board_with_a_server_total(self):
+        messages = self.build(f"Here's a look.\n[[outfit:{self.shirt.pk}, {self.loafer.pk}]] Weekend Brunch")
+
+        root = messages[1]["updateComponents"]["components"][0]
+        self.assertEqual(root["component"], "OutfitBoard")
+        self.assertEqual(root["name"], "Weekend Brunch")
+        self.assertEqual([i["product"]["@path"] for i in root["items"]],
+                         [f"/products/{self.shirt.pk}", f"/products/{self.loafer.pk}"])
+        self.assertEqual(root["total"], {"@path": "/outfitTotal"})
+        self.assertNotIn("1499", json.dumps(messages[1]))
+        value = messages[2]["updateDataModel"]["value"]
+        self.assertEqual(value["outfitTotal"], "3998.00")
+        self.assertEqual(value["products"][str(self.loafer.pk)]["brand"], "Stride")
+
+    def test_unknown_ids_are_dropped_and_fewer_than_two_valid_drops_the_board(self):
+        root = self.build(f"[[outfit:{self.shirt.pk},999,{self.loafer.pk}]] Look")[1]["updateComponents"]["components"][0]
+        self.assertEqual(len(root["items"]), 2)
+
+        self.assertFalse(self.build(f"[[outfit:{self.shirt.pk},999]] Look"))
+
+    def test_outfit_before_citations_wins_over_the_carousel(self):
+        content = f"[[outfit:{self.shirt.pk},{self.loafer.pk}]] Look\nAlso the shirt [[product:{self.shirt.pk}]]."
+
+        components = select_components(content, self.products)
+
+        self.assertEqual([c["component"] for c in components], ["OutfitBoard"])
+
+    def test_outfit_ids_are_extracted_and_marker_lines_stripped(self):
+        content = "Nice.\n[[outfit:901, 902]] Look\n[[product:903]]"
+
+        self.assertEqual(extract_product_ids(content), [901, 902, 903])
+        self.assertEqual(strip_markers(content).strip(), "Nice.")
+
+
 class ChatConsumerUiEventTests(SimpleTestCase):
     async def test_consumer_sends_ui_event_over_the_websocket(self):
         ui_event = {"event": "ui", "messages": [{"version": "1.0", "createSurface": {"surfaceId": "msg-1", "catalogId": CATALOG_ID}}]}
@@ -207,6 +259,19 @@ class GenerativeUiPipelineTests(TestCase):
         self.assertEqual(message.ui, ui[1]["updateComponents"]["components"])
         self.assertNotIn("1499", json.dumps(message.ui))
         self.assertEqual(list(message.products.all()), [self.shirt])
+
+    def test_outfit_reply_streams_an_outfit_board_from_db_products(self):
+        jeans = Product.objects.create(
+            name="Slim Jeans", price=Decimal("1999.00"), brand="Denim Co", gender="Men", stock=5,
+            category=self.shirt.category
+        )
+        self.reply = f"A clean look.\n[[outfit:{self.shirt.pk},{jeans.pk},999]] Smart Casual"
+
+        ui = async_to_sync(self.stream_events)()[-2]["messages"]
+
+        self.assertEqual(ui[1]["updateComponents"]["components"][0]["component"], "OutfitBoard")
+        self.assertEqual(ui[2]["updateDataModel"]["value"]["outfitTotal"], "3498.00")
+        self.assertEqual(set(ChatMessage.objects.get(role="assistant").products.all()), {self.shirt, jeans})
 
     def test_reply_without_products_sends_no_ui_event(self):
         self.reply = "Just wear what you love."

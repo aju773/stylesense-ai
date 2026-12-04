@@ -10,6 +10,8 @@ import re
 
 MARKER_RE = re.compile(r"\[\[product:(\d+)\]\]")
 WHY_RE = re.compile(r"^\[\[why:(\d+)\]\][ \t]*(.+)$", re.MULTILINE)
+OUTFIT_RE = re.compile(r"^[ \t]*\[\[outfit:([\d,\s]+)\]\][ \t]*(.*)$", re.MULTILINE)
+ID_LIST_RE = re.compile(r"\[\[(?:product|outfit):([\d,\s]+)\]\]")
 WHY_MAX_LENGTH = 200
 
 
@@ -20,11 +22,15 @@ def extract_product_ids(text: str) -> list[int]:
     these ids against the database — hallucinated ids simply won't match a row.
     """
     seen = []
-    for match in MARKER_RE.finditer(text or ""):
-        product_id = int(match.group(1))
-        if product_id not in seen:
-            seen.append(product_id)
+    for match in ID_LIST_RE.finditer(text or ""):
+        for product_id in parse_ids(match.group(1)):
+            if product_id not in seen:
+                seen.append(product_id)
     return seen
+
+
+def parse_ids(id_list: str) -> list[int]:
+    return [int(part) for part in id_list.replace(" ", "").split(",") if part.isdigit()]
 
 
 def extract_reasons(text: str) -> dict[int, str]:
@@ -49,4 +55,4 @@ def extract_reasons(text: str) -> dict[int, str]:
 
 def strip_markers(text: str) -> str:
     """Remove markers from text (for titles, previews, plain-text contexts)."""
-    return MARKER_RE.sub("", text or "")
+    return OUTFIT_RE.sub("", MARKER_RE.sub("", text or ""))
