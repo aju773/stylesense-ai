@@ -192,6 +192,53 @@ class OutfitBoardBuilderTests(TestCase):
         self.assertEqual(strip_markers(content).strip(), "Nice.")
 
 
+class QuickRepliesBuilderTests(TestCase):
+    def setUp(self):
+        category = Category.objects.create(name="Tops", slug="tops")
+        self.shirt = Product.objects.create(
+            name="Linen Shirt", price=Decimal("1499.00"), brand="Acme", gender="Men", stock=3, category=category
+        )
+        self.products = {self.shirt.pk: self.shirt}
+
+    def replies(self, components):
+        root = next(c for c in components if c["id"] == "root")
+        self.assertEqual(root["component"], "QuickReplies")
+        return [r["label"] for r in root["replies"]]
+
+    def test_reply_lines_become_chips_that_send_their_label(self):
+        components = select_components("Want more?\n[[reply:Show me shoes]]\n[[reply: Under 2000 ]]", {})
+
+        messages = build_messages("msg-1", components, {}, {})
+
+        validate_messages(messages)
+        self.assertEqual(self.replies(components), ["Show me shoes", "Under 2000"])
+        root = components[0]
+        self.assertEqual(root["replies"][0]["onSelect"],
+                         {"event": {"name": "quickReply", "context": {"label": "Show me shoes"}}})
+
+    def test_at_most_four_chips_and_long_labels_are_capped(self):
+        content = "\n".join(f"[[reply:Option {n}]]" for n in range(6)) + "\n[[reply:" + "x" * 80 + "]]"
+
+        labels = self.replies(select_components(content, {}))
+
+        self.assertEqual(labels, ["Option 0", "Option 1", "Option 2", "Option 3"])
+        self.assertTrue(all(len(label) <= 40 for label in self.replies(select_components("[[reply:" + "y" * 80 + "]]", {}))))
+
+    def test_chips_sit_next_to_one_big_component(self):
+        components = select_components(f"Try this [[product:{self.shirt.pk}]].\n[[reply:More like this]]", self.products)
+
+        messages = build_messages("msg-1", components, self.products, {})
+
+        validate_messages(messages)
+        root = components[0]
+        big = next(c for c in components if c["id"] == root["child"])
+        self.assertEqual(big["component"], "ProductCarousel")
+        self.assertEqual(len(components), 2)
+
+    def test_reply_lines_are_stripped_from_text(self):
+        self.assertEqual(strip_markers("Hi there\n[[reply:Show me shoes]]").strip(), "Hi there")
+
+
 class ComparisonTableBuilderTests(TestCase):
     def setUp(self):
         tops = Category.objects.create(name="Tops", slug="tops")
@@ -335,6 +382,16 @@ class GenerativeUiPipelineTests(TestCase):
         names = [e["event"] for e in async_to_sync(self.stream_events)()]
 
         self.assertNotIn("ui", names)
+
+    def test_reply_with_only_chips_streams_and_rebuilds_quick_replies(self):
+        self.reply = "Anything else?\n[[reply:Show me shoes]]"
+
+        events = async_to_sync(self.stream_events)()
+
+        ui = events[-2]["messages"]
+        self.assertEqual(ui[1]["updateComponents"]["components"][0]["component"], "QuickReplies")
+        history = self.history(events[0]["conversation_id"])[1]["ui"]
+        self.assertEqual(history[1]["updateComponents"]["components"][0]["replies"][0]["label"], "Show me shoes")
 
     def test_non_streaming_send_returns_the_same_ui(self):
         body = self.client.post("/api/chat/messages/", {"message": "shirts?"}, format="json").json()

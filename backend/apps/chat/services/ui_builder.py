@@ -12,7 +12,7 @@ from pathlib import Path
 
 import jsonschema
 
-from apps.chat.services.product_markers import COMPARE_RE, MARKER_RE, OUTFIT_RE, parse_ids
+from apps.chat.services.product_markers import COMPARE_RE, MARKER_RE, OUTFIT_RE, REPLY_RE, parse_ids
 from apps.products.serializers import ProductCardSerializer
 
 logger = logging.getLogger(__name__)
@@ -83,12 +83,32 @@ def comparison(content: str, products: dict) -> tuple[int, dict] | None:
 BIG_COMPONENTS = [outfit, comparison, carousel]
 
 
+REPLIES_MAX, REPLY_LABEL_MAX = 4, 40
+
+
+def quick_replies(content: str) -> list[str]:
+    labels = (match.strip()[:REPLY_LABEL_MAX].rstrip() for match in REPLY_RE.findall(content))
+    return list(dict.fromkeys(label for label in labels if label))[:REPLIES_MAX]
+
+
 def select_components(content: str, products: dict) -> list[dict] | None:
-    """Pick the one big component for a reply. `products` maps id to active Product."""
+    """Pick the one big component for a reply, plus optional quick replies. `products` maps id to active Product."""
     found = [hit for find in BIG_COMPONENTS if (hit := find(content or "", products))]
-    if not found:
-        return None
-    return [min(found, key=lambda hit: hit[0])[1]]
+    components = [min(found, key=lambda hit: hit[0])[1]] if found else []
+    labels = quick_replies(content or "")
+    if labels:
+        # QuickReplies becomes the root and wraps the big component, since a surface renders one root.
+        replies = {
+            "id": "root",
+            "component": "QuickReplies",
+            "replies": [{"label": label, "onSelect": {"event": {"name": "quickReply", "context": {"label": label}}}}
+                        for label in labels],
+        }
+        if components:
+            components = [{**replies, "child": "main"}, {**components[0], "id": "main"}]
+        else:
+            components = [replies]
+    return components or None
 
 
 def build_messages(surface_id: str, components: list[dict], products: dict, reasons: dict[int, str]) -> list[dict] | None:

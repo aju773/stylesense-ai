@@ -156,6 +156,7 @@
           }
         }
       }
-    }
+    },
+    "QuickReplies": {"type": "object", "required": ["id", "component", "replies"], "additionalProperties": false, "properties": {"id": {"type": "string"}, "component": {"const": "QuickReplies"}, "child": {"type": "string"}, "replies": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "object", "required": ["label", "onSelect"], "additionalProperties": false, "properties": {"label": {"type": "string", "minLength": 1, "maxLength": 40}, "onSelect": {"type": "object", "required": ["event"], "additionalProperties": false, "properties": {"event": {"type": "object", "required": ["name", "context"], "additionalProperties": false, "properties": {"name": {"const": "quickReply"}, "context": {"type": "object", "required": ["label"], "additionalProperties": false, "properties": {"label": {"type": "string"}}}}}}}}}}}}
   }
 }
