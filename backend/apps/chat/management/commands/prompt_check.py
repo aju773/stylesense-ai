@@ -22,14 +22,23 @@ PROMPTS = [
     ("OutfitBoard", "Build me a full look for a job interview."),
     ("OutfitBoard", "I need a head-to-toe outfit for a beach holiday."),
     ("ComparisonTable", "Compare two of your best jackets for me."),
-    ("ComparisonTable", "Which is better for the office, a shirt or a polo? Compare a couple."),
+    (
+        "ComparisonTable",
+        "Which is better for the office, a shirt or a polo? Compare a couple.",
+    ),
     ("ComparisonTable", "Compare your top three sneakers side by side."),
     ("QuickReplies", "I want to refresh my wardrobe. Where should I start?"),
-    ("QuickReplies", "Give me some style ideas for a wedding, and suggest what I could ask next."),
+    (
+        "QuickReplies",
+        "Give me some style ideas for a wedding, and suggest what I could ask next.",
+    ),
     ("QuickReplies", "Help me pick something for date night."),
     ("PreferenceForm", "Find me a pair of trousers that will fit me well."),
     ("PreferenceForm", "Suggest a dress in my size and price range."),
-    ("PreferenceForm", "What should I buy for a winter trip? I want it to fit and stay affordable."),
+    (
+        "PreferenceForm",
+        "What should I buy for a winter trip? I want it to fit and stay affordable.",
+    ),
 ]
 
 
@@ -63,10 +72,17 @@ class Command(BaseCommand):
     help = "Release gate: check each provider follows the generative UI marker grammar"
 
     def add_arguments(self, parser):
-        parser.add_argument("--provider", nargs="+", default=["gemini", "groq"], choices=["gemini", "groq"])
+        parser.add_argument(
+            "--provider",
+            nargs="+",
+            default=["gemini", "groq"],
+            choices=["gemini", "groq"],
+        )
 
     def handle(self, *args, **options):
-        failures = async_to_sync(self._run)(load_providers(options["provider"]), options["verbosity"])
+        failures = async_to_sync(self._run)(
+            load_providers(options["provider"]), options["verbosity"]
+        )
         if failures:
             raise CommandError(f"{failures} prompt(s) failed")
         self.stdout.write(self.style.SUCCESS("All prompts passed"))
@@ -77,7 +93,12 @@ class Command(BaseCommand):
         for expected, prompt in PROMPTS:
             context = await builder.build_product_context(prompt)
             messages = [
-                {"role": "system", "content": SYSTEM_PROMPT.format(user_profile="", product_context=context)},
+                {
+                    "role": "system",
+                    "content": SYSTEM_PROMPT.format(
+                        user_profile="", product_context=context
+                    ),
+                },
                 {"role": "user", "content": prompt},
             ]
             for name, provider in providers.items():
@@ -93,8 +114,15 @@ class Command(BaseCommand):
                 except Exception as error:
                     content, reason = "", f"error: {error}"
                 failures += reason is not None
-                status = self.style.SUCCESS("PASS") if reason is None else self.style.ERROR("FAIL")
-                self.stdout.write(f"{status} {name:6} {expected:15} {prompt}" + (f"  ({reason})" if reason else ""))
+                status = (
+                    self.style.SUCCESS("PASS")
+                    if reason is None
+                    else self.style.ERROR("FAIL")
+                )
+                self.stdout.write(
+                    f"{status} {name:6} {expected:15} {prompt}"
+                    + (f"  ({reason})" if reason else "")
+                )
                 if verbosity > 1:
                     self.stdout.write(f"{content}\n")
         return failures

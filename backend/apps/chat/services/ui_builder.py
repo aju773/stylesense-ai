@@ -12,13 +12,22 @@ from pathlib import Path
 
 import jsonschema
 
-from apps.chat.services.product_markers import ASK_RE, COMPARE_RE, MARKER_RE, OUTFIT_RE, REPLY_RE, parse_ids
+from apps.chat.services.product_markers import (
+    ASK_RE,
+    COMPARE_RE,
+    MARKER_RE,
+    OUTFIT_RE,
+    REPLY_RE,
+    parse_ids,
+)
 from apps.products.serializers import ProductCardSerializer
 
 logger = logging.getLogger(__name__)
 
 VERSION = "1.0"
-CATALOG = json.loads((Path(__file__).resolve().parent.parent / "a2ui" / "catalog.json").read_text())
+CATALOG = json.loads(
+    (Path(__file__).resolve().parent.parent / "a2ui" / "catalog.json").read_text()
+)
 CATALOG_ID = CATALOG["catalogId"]
 PRODUCT_PATH_RE = re.compile(r'"/products/(\d+)"')
 
@@ -38,7 +47,10 @@ def id_window(ids, products: dict, cap: int | None, minimum: int) -> list[int] |
 
 
 def product_items(ids: list[int]) -> list[dict]:
-    return [{"product": product_ref(pk), "onSelect": select_product_action(pk)} for pk in ids]
+    return [
+        {"product": product_ref(pk), "onSelect": select_product_action(pk)}
+        for pk in ids
+    ]
 
 
 def carousel(content: str, products: dict) -> tuple[int, dict] | None:
@@ -46,7 +58,11 @@ def carousel(content: str, products: dict) -> tuple[int, dict] | None:
     if not ids:
         return None
     # Inline citations rank last, so any explicit big-component marker wins (D16).
-    return len(content), {"id": "root", "component": "ProductCarousel", "products": product_items(ids)}
+    return len(content), {
+        "id": "root",
+        "component": "ProductCarousel",
+        "products": product_items(ids),
+    }
 
 
 OUTFIT_MIN, OUTFIT_MAX, OUTFIT_NAME_MAX = 2, 6, 80
@@ -78,12 +94,20 @@ def comparison(content: str, products: dict) -> tuple[int, dict] | None:
     ids = id_window(parse_ids(match.group(1)), products, COMPARE_MAX, COMPARE_MIN)
     if not ids:
         return None
-    return match.start(), {"id": "root", "component": "ComparisonTable", "products": product_items(ids)}
+    return match.start(), {
+        "id": "root",
+        "component": "ComparisonTable",
+        "products": product_items(ids),
+    }
 
 
 def preference_form(content: str, products: dict) -> tuple[int, dict] | None:
     match = ASK_RE.search(content)
-    return (match.start(), {"id": "root", "component": "PreferenceForm"}) if match else None
+    return (
+        (match.start(), {"id": "root", "component": "PreferenceForm"})
+        if match
+        else None
+    )
 
 
 # Each finder returns (marker position, root component) or None. The earliest wins.
@@ -94,7 +118,9 @@ REPLIES_MAX, REPLY_LABEL_MAX = 4, 40
 
 
 def quick_replies(content: str) -> list[str]:
-    labels = (match.strip()[:REPLY_LABEL_MAX].rstrip() for match in REPLY_RE.findall(content))
+    labels = (
+        match.strip()[:REPLY_LABEL_MAX].rstrip() for match in REPLY_RE.findall(content)
+    )
     return list(dict.fromkeys(label for label in labels if label))[:REPLIES_MAX]
 
 
@@ -108,8 +134,15 @@ def select_components(content: str, products: dict) -> list[dict] | None:
         replies = {
             "id": "root",
             "component": "QuickReplies",
-            "replies": [{"label": label, "onSelect": {"event": {"name": "quickReply", "context": {"label": label}}}}
-                        for label in labels],
+            "replies": [
+                {
+                    "label": label,
+                    "onSelect": {
+                        "event": {"name": "quickReply", "context": {"label": label}}
+                    },
+                }
+                for label in labels
+            ],
         }
         if components:
             components = [{**replies, "child": "main"}, {**components[0], "id": "main"}]
@@ -118,20 +151,40 @@ def select_components(content: str, products: dict) -> list[dict] | None:
     return components or None
 
 
-def build_messages(surface_id: str, components: list[dict], products: dict, reasons: dict[int, str]) -> list[dict] | None:
+def build_messages(
+    surface_id: str, components: list[dict], products: dict, reasons: dict[int, str]
+) -> list[dict] | None:
     """Wrap a stored tree into A2UI messages with fresh product data, or None if it fails the catalog."""
     ids = {int(pk) for pk in PRODUCT_PATH_RE.findall(json.dumps(components))}
-    cards = ProductCardSerializer([products[pk] for pk in ids if pk in products], many=True).data
-    data = {str(card["id"]): {**card, "reason": reasons.get(card["id"])} for card in cards}
+    cards = ProductCardSerializer(
+        [products[pk] for pk in ids if pk in products], many=True
+    ).data
+    data = {
+        str(card["id"]): {**card, "reason": reasons.get(card["id"])} for card in cards
+    }
     value = {"products": data}
     for component in components:
         if component.get("component") == "OutfitBoard":
-            items = [products.get(int(item["product"]["@path"].rsplit("/", 1)[1])) for item in component["items"]]
-            value["outfitTotal"] = str(sum((p.discount_price or p.price for p in items if p), Decimal("0.00")))
+            items = [
+                products.get(int(item["product"]["@path"].rsplit("/", 1)[1]))
+                for item in component["items"]
+            ]
+            value["outfitTotal"] = str(
+                sum((p.discount_price or p.price for p in items if p), Decimal("0.00"))
+            )
     messages = [
-        {"version": VERSION, "createSurface": {"surfaceId": surface_id, "catalogId": CATALOG_ID}},
-        {"version": VERSION, "updateComponents": {"surfaceId": surface_id, "components": components}},
-        {"version": VERSION, "updateDataModel": {"surfaceId": surface_id, "path": "/", "value": value}},
+        {
+            "version": VERSION,
+            "createSurface": {"surfaceId": surface_id, "catalogId": CATALOG_ID},
+        },
+        {
+            "version": VERSION,
+            "updateComponents": {"surfaceId": surface_id, "components": components},
+        },
+        {
+            "version": VERSION,
+            "updateDataModel": {"surfaceId": surface_id, "path": "/", "value": value},
+        },
     ]
     try:
         validate_messages(messages)
@@ -144,10 +197,17 @@ def build_messages(surface_id: str, components: list[dict], products: dict, reas
 def validate_messages(messages: list[dict]) -> None:
     """Raise jsonschema.ValidationError if a message uses a component or prop outside our catalog."""
     for message in messages:
-        if "createSurface" in message and message["createSurface"]["catalogId"] != CATALOG_ID:
-            raise jsonschema.ValidationError(f"unknown catalog {message['createSurface']['catalogId']!r}")
+        if (
+            "createSurface" in message
+            and message["createSurface"]["catalogId"] != CATALOG_ID
+        ):
+            raise jsonschema.ValidationError(
+                f"unknown catalog {message['createSurface']['catalogId']!r}"
+            )
         for component in message.get("updateComponents", {}).get("components", []):
             schema = CATALOG["components"].get(component.get("component"))
             if schema is None:
-                raise jsonschema.ValidationError(f"unknown component {component.get('component')!r}")
+                raise jsonschema.ValidationError(
+                    f"unknown component {component.get('component')!r}"
+                )
             jsonschema.validate(component, schema)

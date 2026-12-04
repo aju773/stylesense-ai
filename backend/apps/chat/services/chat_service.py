@@ -3,7 +3,11 @@ import logging
 from apps.chat.models import ChatMessage, Conversation
 from apps.chat.services.context_builder import ContextBuilder
 from apps.chat.services.factory import get_ai_orchestrator
-from apps.chat.services.product_markers import ASK_RE, extract_product_ids, extract_reasons
+from apps.chat.services.product_markers import (
+    ASK_RE,
+    extract_product_ids,
+    extract_reasons,
+)
 from apps.chat.services.ui_builder import build_messages, select_components
 from apps.products.models import Product
 

@@ -35,14 +35,18 @@ class ChatMessageSerializer(serializers.ModelSerializer):
         """
         if obj.role != "assistant":
             return None
-        products = {product.pk: product for product in obj.products.all() if product.is_active}
+        products = {
+            product.pk: product for product in obj.products.all() if product.is_active
+        }
         components = obj.ui
         if not components:
             found = carousel(obj.content, products)
             if not found:
                 return None
             components = [found[1]]
-        return build_messages(f"msg-{obj.pk}", components, products, extract_reasons(obj.content))
+        return build_messages(
+            f"msg-{obj.pk}", components, products, extract_reasons(obj.content)
+        )
 
 
 class SendMessageSerializer(serializers.Serializer):

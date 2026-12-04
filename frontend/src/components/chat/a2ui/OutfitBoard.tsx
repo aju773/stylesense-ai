@@ -7,7 +7,7 @@ import { loadedProducts, productItemsSchema } from "./productItems";
 import { formatPrice } from "../../../lib/product";
 import { useAddToCart } from "../../../hooks/useCart";
 import { useMe } from "../../../hooks/useMe";
-import { addErrorMessage, resolveChoice, type Choice } from "../../cart/AddToBag";
+import { addErrorMessage, resolveChoice, type Choice } from "../../../lib/cartChoice";
 import Toast from "../../common/Toast";
 import ProductCard from "../../products/ProductCard";
 

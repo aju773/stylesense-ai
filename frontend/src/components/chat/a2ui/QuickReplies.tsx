@@ -2,7 +2,7 @@ import { useContext } from "react";
 import { z } from "zod";
 import { createComponentImplementation } from "@a2ui/react";
 import { CommonSchemas } from "@a2ui/web_core/v1_0";
-import { InteractiveContext } from "./A2uiBlock";
+import { InteractiveContext } from "./interactiveContext";
 
 export const QuickRepliesApi = {
   name: "QuickReplies",

@@ -1,7 +1,7 @@
 import { useContext, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { createComponentImplementation } from "@a2ui/react";
-import { InteractiveContext } from "./A2uiBlock";
+import { InteractiveContext } from "./interactiveContext";
 import { useMe, useUpdateMe } from "../../../hooks/useMe";
 import { GENDER_CHOICES, SIZE_CHOICES } from "../../../lib/preferences";
 
