@@ -7,8 +7,9 @@ from apps.products.services.embedding_service import GeminiEmbeddingService
 class ContextBuilder:
     """Builds product context for AI system prompt using vector search."""
 
-    def __init__(self, top_k: int = 5):
+    def __init__(self, top_k: int = 15, per_category: int = 3):
         self.top_k = top_k
+        self.per_category = per_category
         self.embedding_service = GeminiEmbeddingService()
 
     async def build_product_context(self, user_message: str, user=None) -> str:
@@ -24,7 +25,8 @@ class ContextBuilder:
         deliberately do NOT filter — a mismatch there is a caveat the stylist
         should surface, not a reason to hide the product. `stock` does filter:
         zero stock is unavailability, not a caveat the stylist has advice to
-        give, and with `top_k = 5` every unbuyable pick is a fifth of the reply.
+        give. Candidates are capped per category so outfits can span tops,
+        bottoms and shoes instead of near-identical picks.
         """
         has_embeddings = await Product.objects.filter(
             embedding__isnull=False,
@@ -47,8 +49,16 @@ class ContextBuilder:
         gender = prefs.get("gender")
         if gender:
             queryset = queryset.filter(gender=gender)
-        products = queryset.order_by("distance")[: self.top_k]
-        return await self._format_products(products)
+        products = []
+        per_category = {}
+        async for product in queryset.order_by("distance"):
+            seen = per_category.get(product.category_id, 0)
+            if seen < self.per_category:
+                per_category[product.category_id] = seen + 1
+                products.append(product)
+                if len(products) == self.top_k:
+                    break
+        return self._format_products(products)
 
     def _build_embed_text(self, user_message: str, prefs: dict) -> str:
         """Fold vibes/gender/category intent into the text that gets embedded.
@@ -68,10 +78,10 @@ class ContextBuilder:
             return user_message
         return f"{user_message} ({'; '.join(extras)})"
 
-    async def _format_products(self, products) -> str:
+    def _format_products(self, products) -> str:
         """Format products as natural language context for the AI."""
         lines = ["Here are relevant products from our catalog:\n"]
-        async for product in products:
+        for product in products:
             lines.append(
                 f"- [id:{product.id}] {product.name} | Brand: {product.brand} | ₹{product.price} | "
                 f"Category: {product.category.name} | "
